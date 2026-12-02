@@ -26,5 +26,15 @@ const mb = x => x < 0 ? `(${(-x / 1e6).toFixed(2)})` : (x / 1e6).toFixed(2);
   if (G) { const py = String(+m2.slice(0, 4) - 1) + m2.slice(4), t1 = await p.$$eval('.fs-t:nth-of-type(1) tbody tr', a => a.map(r => [...r.cells].map(c => c.textContent)));
     const exp = G.pl.income[py] / 100, cell = t1.find(r => r[0] === 'Income')[2], f = x => (x / 1e6).toFixed(2);
     assert.strictEqual(cell, f(exp), 'ปีก่อนใช้ไฟล์บัญชี'); assert.ok(hero.includes('*'), 'ทำเครื่องหมายปีที่มาจากไฟล์บัญชี'); ok++; }
+  // แท็บ Financial Summary / Management P&L
+  const tabs = await p.$$eval('#ptabs [role=tab]', a => a.map(x => [x.textContent, x.getAttribute('aria-selected')]));
+  assert.deepStrictEqual(tabs, [['Financial Summary', 'true'], ['Management P&L', 'false']], 'มี 2 แท็บ ค่าเริ่มต้นเป็น Summary');
+  assert.ok(await p.$eval('.filterbar', e => e.hidden), 'แท็บ Summary ไม่แสดงตัวเลือกงวดบัญชี (มีตัวเลือกเดือนของตัวเอง)'); ok++;
+  await p.click('#ptabs [role=tab]:has-text("Management P&L")'); await p.waitForTimeout(400);
+  assert.strictEqual(await p.$$eval('.fs-hero', a => a.length), 0); assert.ok(!(await p.$eval('.filterbar', e => e.hidden)), 'แท็บ P&L มีตัวเลือกงวดบัญชี');
+  assert.ok((await p.$eval('#main', e => e.textContent)).includes('Management P&L จาก Ledger'), 'แสดง P&L'); ok++;
+  await p.reload(); await p.waitForTimeout(800);
+  assert.strictEqual(await p.$eval('#ptabs [aria-selected=true]', e => e.textContent), 'Management P&L', 'จำแท็บไว้ใน session'); ok++;
+  await p.goto(URL + '#/ops'); await p.waitForTimeout(400); assert.strictEqual(await p.$eval('#ptabs', e => e.innerHTML), '', 'แท็บการเงินไม่โผล่หน้าอื่น'); ok++;
   assert.deepStrictEqual(errs, []); console.log('UI Financial Summary ผ่าน', ok, 'ข้อ'); await b.close();
 })().catch(e => { console.error('ไม่ผ่าน:', e.message); process.exit(1); });

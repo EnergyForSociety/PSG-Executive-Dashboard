@@ -283,3 +283,6 @@ button.card.kpi { text-align: left; font: inherit; color: inherit; cursor: point
 .fs-t table { font-size: 12.5px; }
 .fs-t td, .fs-t th { padding: 5px 5px; }
 .fs-t th { font-size: 11.5px; }
+
+.ptrow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; }
+.ptrow #ptabs:empty { display: none; }

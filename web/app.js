@@ -4,7 +4,7 @@
   'use strict';
   const M = window.PSGM, $ = (s, r) => (r || document).querySelector(s);
   let S = null, DR = [], TB = [], GEN = 0;
-  const st = { page: 'exec', period: 'ytd', pm: null, sub: 'prod', pv: 'all', ppm: null, fsm: null };
+  const st = { page: 'exec', period: 'ytd', pm: null, sub: 'prod', pv: 'all', ppm: null, fsm: null, ftab: 'sum' };
   const TH = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
   const PAGES = [['exec', 'Executive'], ['sales', 'การขาย'], ['fin', 'การเงิน'], ['proj', 'โครงการ'], ['strat', 'กลยุทธ์'], ['ops', 'ปฏิบัติการ'], ['data', 'สถานะข้อมูล']];
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -277,9 +277,10 @@
   function pFin() {
     const ms = selMonths(), T = M.pnlSel(S, ms), ag = M.apAging(S.pay, S.meta.asof), apTot = M.sum(S.pay, p => p.amount);
     const accRows = S.pnl.accounts.map(a => ({ acc: a.acc, name: a.name, group: (S.meta.pnl_groups.find(g => g.key === a.group) || {}).label, amt: M.sum(ms, m => a.m[m] || 0) })).filter(a => a.amt);
-    return `${finSummary()}<h2 class="sec-h">รายละเอียด P&L จาก TRCLOUD (Ledger) ตามช่วงงวดที่เลือก</h2><div class="grid g4">
+    if (st.ftab !== 'pnl') return finSummary() || '<div class="state">ยังไม่มีข้อมูล P&L จาก TRCLOUD</div>';
+    return `<div class="grid g4">
       ${kpi({ label: 'รายได้ขายไฟฟ้า', val: MBv(T.rev_sales)[0], unit: MBv(T.rev_sales)[1], sub: periodTxt() })}
-      ${kpi({ label: 'อัตรากำไรขั้นต้น', val: M.pct(T.gp, T.rev_sales) === null ? null : nf(M.pct(T.gp, T.rev_sales), 1), unit: '%', sub: 'กำไรขั้นต้น = รายได้ขาย − ต้นทุนขาย (5101/5111/512x) · ค่าซ่อมแซม 513x อยู่ในค่าใช้จ่ายขายและบริหารตามรายงานบัญชีที่นำเสนอ CEO' })}
+      ${kpi({ label: 'อัตรากำไรขั้นต้น', val: M.pct(T.gp, T.rev_sales) === null ? null : nf(M.pct(T.gp, T.rev_sales), 1), unit: '%', sub: 'กำไรขั้นต้น = รายได้ขาย − ต้นทุนขาย (5101/5111/512x) · ค่าซ่อมแซม 513x อยู่ใน SG&A (จัดกลุ่มแบบรายงานบัญชีเพื่อเทียบปีก่อนได้)' })}
       ${kpi({ label: 'EBITDA', val: MBv(T.ebitda)[0], unit: MBv(T.ebitda)[1], sub: periodTxt() })}
       ${kpi({ label: 'กำไร(ขาดทุน)สุทธิ', val: MBv(T.np)[0], unit: MBv(T.np)[1], sub: M.sum(ms, m => S.pnl.lines.tax[m] || 0) ? 'หลังภาษีเงินได้ — ผลเบื้องต้น' : 'ยังไม่มีรายการภาษีเงินได้ในงวด — ผลเบื้องต้น', c: T.np < 0 ? 'warn' : '' })}
     </div>
@@ -579,7 +580,7 @@
 
   /* ---------- ตัวกรองและการแสดงผล ---------- */
   function goto(p, sub) { if (sub) st.sub = sub; location.hash = '#/' + p; }
-  const usesPeriod = () => ['exec', 'fin'].indexOf(st.page) >= 0;
+  const usesPeriod = () => st.page === 'exec' || (st.page === 'fin' && st.ftab === 'pnl');   // Financial Summary มีตัวเลือกเดือนของตัวเอง
   /* หน้าที่ไม่มีตัวเลือกช่วงงวด: บอกช่วงข้อมูลไว้ท้ายหน้า เพื่อให้การ์ด KPI ขึ้นก่อนโดยไม่ต้องเลื่อนจอ */
   const periodNote = () => `<span class="note">ช่วงข้อมูล: ${st.page === 'sales' ? 'ฐานเดือนผลิตและวันที่เอกสาร' : st.page === 'ops' ? 'ตามแหล่งข้อมูลแต่ละส่วน' : 'ทั้งหมด'} · ข้อมูล ณ ${thD(S.meta.asof)}</span>`;
   function filters() {
@@ -591,6 +592,8 @@
     const title = PAGES.find(p => p[0] === st.page)[1];
     $('#tabs').innerHTML = `<span class="track">${PAGES.map(([k, l]) => `<a href="#/${k}" ${k === st.page ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</span>`;
     $('#ptitle').textContent = st.page === 'exec' ? 'PSG Executive Dashboard' : title;
+    const FT = [['sum', 'Financial Summary'], ['pnl', 'Management P&L']];
+    $('#ptabs').innerHTML = st.page === 'fin' ? `<div class="seg2" role="tablist" aria-label="มุมมองการเงิน">${FT.map(([k, l]) => `<button type="button" role="tab" aria-selected="${st.ftab === k}" ${drill(() => { st.ftab = k; save(); render(true); })}>${l}</button>`).join('')}</div>` : '';
     $('#psub').textContent = 'ภาพรวมธุรกิจ การเงิน การผลิต และซ่อมบำรุง · ' + S.meta.company;
     $('#status').innerHTML = st.page === 'ops' && S.production && st.sub === 'prod' ? `<span class="chip"><span class="dot"></span>ข้อมูลผลิต ถึง ${thD(S.production.daily.slice(-1)[0].date)}</span><span class="chip"><span class="dot"></span>TRCLOUD ณ ${thD(S.meta.asof)}</span><span class="chip warn">หน่วยผลิตยังไม่ยืนยันกับมิเตอร์</span>`
       : st.page === 'proj' && S.projects ? `<span class="chip"><span class="dot"></span>ClickUp ณ ${thD(S.projects.meta.fetched_at)}</span><span class="chip"><span class="dot"></span>TRCLOUD ณ ${thD(S.meta.asof)}</span><span class="chip warn">การจัดประเภทโครงการยังเป็นข้อเสนอ</span>`
