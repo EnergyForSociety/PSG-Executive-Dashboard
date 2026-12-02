@@ -40,3 +40,13 @@
 | `tests/test_production.py` / `tests/test_projects.py` | ผ่าน 8/8 · 25/25 | |
 | `node tests/ui_production.js` | ผ่าน 10/10 | เพิ่ม 3 ข้อ: ตัวเลือกเดือนสร้างจากเดือนที่มีข้อมูล, ค่าเริ่มต้นเป็นเดือนล่าสุด, เปลี่ยนเดือนแล้ว KPI/กราฟ/ตารางเปลี่ยนตาม (ใช้ fixture ในหน่วยความจำ ไม่เขียนลง snapshot) |
 | ui_smoke / ui_projects / metrics / gate_test (กุญแจทดสอบ) | ผ่าน 26 / 13 / 11 / ผ่านทั้งหมด | build เข้ารหัส 626 KB |
+
+## Financial Summary (มุมมอง CEO) — 2 ธ.ค. 2569
+
+หลักการ (CEO กำหนด): ปีที่มีใน TRCLOUD ใช้ TRCLOUD เท่านั้น · ไฟล์บัญชีใช้เฉพาะปี 2568 ที่ยังไม่มีใน TRCLOUD เพื่อเทียบ YoY (ทำเครื่องหมาย *) · ภาษีเงินได้ที่ไม่มีใน TRCLOUD ไม่นำมารวม (เปิดได้ด้วย `tax_from_mgmt_report` ใน config/mapping.json) · ค่าซ่อม 513x/5308x จัดใน SG&A เพื่อให้เทียบกับปี 2568 ได้
+
+| ชุดทดสอบ | ผล |
+|---|---|
+| `node tests/ui_finsummary.js` | ผ่าน 9/9 — การ์ดตรง Ledger 3 ธีม, 3 ตาราง, YTD Net Income = ผลรวมรายเดือน, ตัวเลือกเดือน, ปีก่อนมาจากไฟล์บัญชีและมีเครื่องหมาย * |
+| pytest (pipeline/production/projects) | ผ่าน 52/52 — เพิ่มทดสอบการจัดกลุ่มค่าซ่อม และ EBITDA หักค่าซ่อม · test_pipeline ไม่ทับ data/maintenance*.json อีก |
+| ui_smoke / ui_projects / ui_production / metrics / gate_test | ผ่าน 26 / 13 / 10 / 11 / 9 |

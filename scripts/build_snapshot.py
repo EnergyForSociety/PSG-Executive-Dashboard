@@ -112,9 +112,13 @@ def build(asof):
         g = group_of(acc); vals = {m: acc_month[acc].get(m, 0) for m in months}
         if not any(vals.values()) and not any(acc_month[acc].values()): continue
         accounts.append({'acc': acc, 'name': acc_name.get(acc, acc), 'group': g['key'], 'm': vals, 'outside': {m: v for m, v in acc_month[acc].items() if m not in months}})
-    # ภาษีเงินได้: ใน TRCLOUD (6001000) ไม่มีรายการ → ใช้ตัวเลขจากรายงานบัญชีที่นำเสนอ CEO (intake/mgmt_report.json) เฉพาะเดือนที่ Ledger ไม่มี
+    # ภาษีเงินได้: ปีที่มีใน TRCLOUD ใช้ TRCLOUD เท่านั้น (CEO กำหนด) — เติมจากไฟล์บัญชีได้เฉพาะเมื่อเปิด tax_from_mgmt_report ใน mapping
     mr_path = os.path.join(ROOT, 'intake', 'mgmt_report.json'); MR = json.load(open(mr_path, encoding='utf-8')) if os.path.exists(mr_path) else None
-    if MR:
+    if MR and not cfg.get('tax_from_mgmt_report'):
+        tx = {m: v['baht'] for m, v in MR['use']['tax']['months'].items() if m in months and v['baht']}
+        if tx and not any(a['m'].get(m) for a in accounts if a['group'] == 'tax' for m in months):
+            checks.append(('warn', f'ภาษีเงินได้นิติบุคคลไม่มีใน TRCLOUD (บัญชี 6001000) — ไฟล์บัญชีมี {", ".join(sorted(tx))} รวม {sum(tx.values()):,.2f} บาท แต่ไม่นำมารวม เพราะปีนี้ใช้ TRCLOUD เท่านั้น · กำไรสุทธิใน Dashboard จึงยังไม่หักภาษีนี้'))
+    if MR and cfg.get('tax_from_mgmt_report'):
         tx = {m: int(round(v['baht'] * 100)) for m, v in MR['use']['tax']['months'].items() if m in months and v['baht']}
         led_tax = {m for a in accounts if a['group'] == 'tax' for m in months if a['m'].get(m)}
         tx = {m: v for m, v in tx.items() if m not in led_tax}
@@ -135,11 +139,14 @@ def build(asof):
             ms = [m for m in months if m in ref['months']]
             diff = {m: pnl[k][m] - int(round(ref['months'][m]['baht'] * 100)) for m in ms}
             bad = {m: d for m, d in diff.items() if abs(d) > 100}
-            if not bad: checks.append(('pass', f'{lab} ตรงกับรายงานบัญชีนำเสนอ CEO ทุกเดือน ({ms[0]} ถึง {ms[-1]})'))
-            else: checks.append(('warn', f'{lab} ต่างจากรายงานบัญชี {len(bad)} เดือน รวม {sum(bad.values()) / 100:+,.2f} บาท (Ledger − รายงาน) — ส่วนใหญ่มาจาก Adj for Management ที่ฝ่ายบัญชีปรับนอก TRCLOUD'))
+            if not bad: checks.append(('pass', f'{lab} (TRCLOUD) ตรงกับไฟล์บัญชีทุกเดือน ({ms[0]} ถึง {ms[-1]})'))
+            else: checks.append(('warn', f'{lab} (TRCLOUD) ต่างจากไฟล์บัญชี {len(bad)} เดือน รวม {sum(bad.values()) / 100:+,.2f} บาท (TRCLOUD − ไฟล์บัญชี) — Dashboard ใช้ TRCLOUD · ส่วนต่างมาจากรายการที่บัญชีปรับนอกระบบ (Adj for Management / Express)'))
         mgmt_ref = {'file': MR['source']['file'], 'sha256': MR['source']['sha256'][:12], 'imported_at': MR['source']['imported_at'],
                     'lines': {k: {m: int(round(v['baht'] * 100)) for m, v in r['months'].items() if m in months} for k, r in MR['compare'].items()}}
-    else: mgmt_ref = None
+        # ไฟล์บัญชีใช้เฉพาะเดือนที่ TRCLOUD ไม่มี (ปีก่อนเริ่มใช้ TRCLOUD) — หน้า Financial Summary เลือกแหล่งรายเดือน: มี Ledger ใช้ Ledger
+        mgmt = {'source': {k: MR['source'][k] for k in ('file', 'sheet', 'imported_at', 'note')}, 'year': MR['year'], 'months': MR['months'],
+                'pl': {k: {m: int(round(v * 100)) for m, v in r.items()} for k, r in MR['pl'].items()}, 'notes': [n['text'] for n in MR['notes']]}
+    else: mgmt_ref = mgmt = None
 
     # ---------- รายได้ 4001000: ประมาณการ / กลับรายการ / รายได้จริง ต่อเดือนผลิต ----------
     rev = defaultdict(lambda: {'est': None, 'est_ref': None, 'rev_reversal': None, 'actual': None, 'actual_ref': None, 'actual_date': None, 'adj': 0})
@@ -264,7 +271,7 @@ def build(asof):
                  'system': 'PSG Executive Dashboard', 'pnl_months': months, 'pnl_last': last_m, 'pnl_after': after,
                  'mapping_version': cfg['version'], 'material_rules': cfg['material_rules']['rules'], 'pnl_groups': [{k: g[k] for k in ('key', 'label', 'prefixes')} for g in cfg['pnl_groups']],
                  'kwh_rule': KWH_RULE, 'pm_rules': [PMONTH_RULE_TEXT, PMONTH_RULE_NUM]},
-        'pnl': {'accounts': accounts, 'lines': pnl, 'mgmt_ref': mgmt_ref},
+        'pnl': {'accounts': accounts, 'lines': pnl, 'mgmt_ref': mgmt_ref}, 'mgmt': mgmt,
         'revenue': {m: v for m, v in sorted(rev.items())},
         'sales': sales, 'prod': prod, 'coll': coll, 'ar_open': ar_open, 'ar_due_api': len(rdue),
         'mat_lines': mat_lines, 'mat_cats': mat_cats, 'om_check': om_check,

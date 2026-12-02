@@ -1,0 +1,30 @@
+// ทดสอบ Financial Summary (หน้าการเงิน มุมมอง CEO) — รัน: node scripts/serve.js 8091 & แล้ว node tests/ui_finsummary.js
+const { chromium } = require('playwright'), assert = require('assert'), fs = require('fs'), path = require('path');
+const URL = process.env.PSG_URL || 'http://127.0.0.1:8091/web/';
+const S = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'snapshot.json'), 'utf8')), G = S.mgmt;
+const mb = x => x < 0 ? `(${(-x / 1e6).toFixed(2)})` : (x / 1e6).toFixed(2);
+(async () => {
+  // ปีปัจจุบันต้องมาจาก TRCLOUD (Ledger) เท่านั้น · ไฟล์บัญชีใช้เฉพาะปีก่อน
+  const LM = S.meta.pnl_months, L = S.pnl.lines, MS = LM, m = MS[MS.length - 1];
+  const v = (k, x) => ({ income: L.rev_sales[x] + L.rev_other[x], ebitda: L.ebitda[x], np: L.np[x] }[k]) / 100;
+  const b = await chromium.launch(), p = await b.newPage({ viewport: { width: 1440, height: 1200 } }); const errs = []; let ok = 0;
+  p.on('pageerror', e => errs.push(e.message));
+  for (const theme of ['psg', 'dark', 'light']) {
+    await p.goto(URL); await p.evaluate(t => { localStorage.setItem('psg-theme', t); sessionStorage.clear(); }, theme);
+    await p.goto(URL + '#/fin'); await p.reload(); await p.waitForSelector('.fs-hero'); await p.waitForTimeout(600);
+    const cards = await p.$$eval('.fs-hero .kpi .v', a => a.map(x => x.textContent));
+    assert.deepStrictEqual(cards, [mb(v('income', m)), mb(v('ebitda', m)), mb(v('np', m))], 'การ์ดตรงรายงานบัญชี ' + theme); ok++;
+  }
+  assert.strictEqual(await p.$$eval('.fs-t', a => a.length), 3, 'มี 3 ตาราง YoY/MoM/YTD'); ok++;
+  const ytdNp = MS.filter(x => x <= m).reduce((s, x) => s + v('np', x), 0);
+  const t3 = await p.$$eval('.fs-t:nth-of-type(3) tbody tr', a => a.map(r => [...r.cells].map(c => c.textContent)));
+  assert.strictEqual(t3.find(r => r[0] === 'Net Income')[1], mb(ytdNp), 'YTD Net Income = ผลรวมรายเดือนจากรายงาน'); ok++;
+  const opts = await p.$$eval('#f-fsm option', a => a.map(o => o.value)); assert.strictEqual(opts.length, MS.length, 'เลือกได้ทุกเดือนที่มีรายงาน'); ok++;
+  const m2 = MS[MS.length - 2]; await p.selectOption('#f-fsm', m2); await p.waitForTimeout(300);
+  assert.strictEqual(await p.$eval('.fs-hero .kpi .v', e => e.textContent), mb(v('income', m2)), 'เปลี่ยนเดือนแล้วตัวเลขเปลี่ยน'); ok++;
+  const hero = await p.$eval('.fs-hero', e => e.textContent); assert.ok(hero.includes('TRCLOUD'), 'ระบุแหล่งข้อมูล'); ok++;
+  if (G) { const py = String(+m2.slice(0, 4) - 1) + m2.slice(4), t1 = await p.$$eval('.fs-t:nth-of-type(1) tbody tr', a => a.map(r => [...r.cells].map(c => c.textContent)));
+    const exp = G.pl.income[py] / 100, cell = t1.find(r => r[0] === 'Income')[2], f = x => (x / 1e6).toFixed(2);
+    assert.strictEqual(cell, f(exp), 'ปีก่อนใช้ไฟล์บัญชี'); assert.ok(hero.includes('*'), 'ทำเครื่องหมายปีที่มาจากไฟล์บัญชี'); ok++; }
+  assert.deepStrictEqual(errs, []); console.log('UI Financial Summary ผ่าน', ok, 'ข้อ'); await b.close();
+})().catch(e => { console.error('ไม่ผ่าน:', e.message); process.exit(1); });

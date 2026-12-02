@@ -30,6 +30,7 @@
 2. วางไฟล์ใบงานซ่อมใน `om/` แล้วรัน `python3 scripts/import_maintenance.py om/<ไฟล์>.xlsx`
 3. ClickUp (หน้าโครงการ): ให้ผู้ช่วยดึง PSG Space แบบอ่านอย่างเดียวลง `raw/clickup/` ตาม `docs/PROJECTS.md` (หรือ `python3 scripts/ingest_clickup.py <transcript.jsonl>`) แล้วตรวจทะเบียน/mapping ใน `intake/`
 4. ข้อมูลผลิตรายเดือน: วางไฟล์ 3 แบบใน `intake/production/` ตามรูปแบบใน `docs/KPI-DEFINITIONS.md` (หมวดหน่วยผลิต) แล้ว `python3 scripts/build_production.py` (หรือรวมใน build_snapshot) · เดือนใหม่ขึ้นในตัวเลือกเดือนของหน้า ปฏิบัติการ > การผลิต อัตโนมัติ (ค่าเริ่มต้นเป็นเดือนล่าสุด) — ไม่ต้องแก้โค้ด
+4.0 รายงานการเงินที่ฝ่ายบัญชีนำเสนอ CEO (Excel ชีท PL): วางไฟล์ใน `om/` แล้ว `python3 scripts/import_mgmt_report.py om/<ไฟล์>.xlsx` → หน้า การเงิน > Financial Summary ใช้ตัวเลขชุดนี้ (YoY/MoM/YTD) · ภาษีเงินได้ที่ไม่มีใน TRCLOUD ใช้จากรายงานนี้ · ค่าซ่อม 513x จัดอยู่ใน SG&A ตามรายงานบัญชี
 4.1 `python3 scripts/build_snapshot.py --asof YYYY-MM-DD` — อ่านผล PASS/WARN ท้ายคำสั่ง (อัปเดตเฉพาะ ClickUp โดยไม่ดึง TRCloud ใหม่: `python3 scripts/build_projects.py`)
 5. ตรวจในเครื่อง: `node scripts/serve.js` แล้วเปิด http://127.0.0.1:8090/web/ (ฟังเฉพาะเครื่องนี้)
 6. สร้างเว็บ: `node scripts/build-static.js --key C:\mcp\keys\psg-dash-key.txt --out site`
