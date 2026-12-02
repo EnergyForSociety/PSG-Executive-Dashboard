@@ -68,3 +68,20 @@ Ledger ของรายได้ 4001000 บันทึกเป็น: ป�
 ## หน้าโครงการ (ClickUp + TRCLOUD)
 
 นิยาม KPI โครงการ ทะเบียน การจัดประเภท และ mapping กับรายการลงทุน TRCLOUD อยู่ใน `docs/PROJECTS.md`
+
+## หน่วยผลิต (รายงานฝ่ายผลิต) — เริ่ม พ.ย. 2569
+
+| ตัวชี้วัด | นิยาม | สถานะ |
+|---|---|---|
+| kWh ผลิต | ผลรวม Total รายวันในรายงานฝ่ายผลิต (On-Peak 09:00–22:00 + Off-Peak 22:01–08:59 + Holiday) · ต้องเท่ายอดรวมที่รายงานระบุ | ต้องยืนยันกับมิเตอร์/บิล กฟภ. |
+| เทียบเป้าการผลิต | kWh ผลิต ÷ เป้าในรายงานฝ่ายผลิต | ต้องยืนยันว่าเป้าเป็นเป้าที่อนุมัติ |
+| เฉลี่ยต่อวัน | kWh ผลิต ÷ จำนวนวันที่มีข้อมูล (วันที่ไม่มีข้อมูลไม่นับเป็นศูนย์) | — |
+| หน่วยผลิตต่อก๊าซ | kWh ผลิต ÷ ก๊าซชีวภาพทั้งหมดในรายงาน | ไม่ใช่ค่าประสิทธิภาพที่รับรอง |
+| ประมาณการรายได้ฝ่ายผลิต | ตามรายงาน ไม่ใช่รายได้บัญชี · เทียบกับ BL เมื่อออก | — |
+
+หน่วยผลิตกับ kWh ขายตาม BL เป็นคนละฐาน แสดงคู่กันแต่ไม่รวมหรือแทนกัน · รายงานก๊าซรายวันมีหน่วยใช้ภายใน (USE power) แยกจาก Total power generator · ยังไม่คำนวณ Availability (ไม่มีชั่วโมงเดิน/หยุดรายเครื่อง) และต้นทุนวัตถุดิบต่อหน่วย
+
+รูปแบบไฟล์ใน `intake/production/` (ไม่ขึ้น Git):
+- `psg_kwh_YYYY-MM.csv`: `date,on_peak_kwh,off_peak_kwh,holiday_kwh,total_kwh,remark` (ช่องว่าง = ไม่มีค่า)
+- `psg_month_YYYY-MM.json`: `report_totals`, `target_kwh`, `est_revenue_baht`, `materials` (pome_m3, mixcake_wastewater_m3, wastewater_total_m3, cake_ton), `gas_total`, `source`
+- `psg_biogas_daily.csv`: `date,pome_in_m3,cake_ww_in_m3,total_ww_in_m3,cake_ton,biogas_engine_nm3,biogas_flare_nm3,total_gas_nm3,gen1_kwh,gen2_kwh,total_gen_kwh,use_kwh,source`

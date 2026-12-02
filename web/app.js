@@ -4,7 +4,7 @@
   'use strict';
   const M = window.PSGM, $ = (s, r) => (r || document).querySelector(s);
   let S = null, DR = [], TB = [], GEN = 0;
-  const st = { page: 'exec', period: 'ytd', pm: null, sub: 'prod', pv: 'all' };
+  const st = { page: 'exec', period: 'ytd', pm: null, sub: 'prod', pv: 'all', ppm: null };
   const TH = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
   const PAGES = [['exec', 'Executive'], ['sales', 'การขาย'], ['fin', 'การเงิน'], ['proj', 'โครงการ'], ['strat', 'กลยุทธ์'], ['ops', 'ปฏิบัติการ'], ['data', 'สถานะข้อมูล']];
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -195,10 +195,10 @@
       ${kpi({ label: 'กำไร(ขาดทุน)ก่อนภาษี', val: MBv(T.ebt)[0], unit: MBv(T.ebt)[1], sub: `EBITDA ${MB(T.ebitda)} · ${periodTxt()}`, badge: prelim, c: T.ebt < 0 ? 'warn' : '', fn: () => goto('fin') })}
       ${kpi({ label: 'kWh ขาย เดือนผลิตล่าสุด', val: lk ? nf(lk.kwh) : null, unit: 'kWh', sub: lk ? `เดือนผลิต ${thML(lk.pm)} · อ่านจากข้อความ BL (รอยืนยันมิเตอร์)` : '', fn: () => goto('sales') })}
       ${kpi({ label: 'ราคาเฉลี่ยขาย', val: lk && lk.price ? nf(lk.price, 2) : null, unit: 'บาท/kWh', sub: lk ? `ยอด BL ก่อน VAT ÷ kWh เดือนผลิต ${thM(lk.pm)}` : '' })}
-      ${kpi({ label: 'ต้นทุนขายต่อ kWh', val: cpk !== null ? nf(cpk, 2) : null, unit: 'บาท/kWh', sub: lk ? `ต้นทุนขาย (51x) งวด ${thM(lk.pm)} ÷ kWh เดือนผลิตเดียวกัน · ไม่รวมค่าเสื่อม` : '' })}
+      ${kpi({ label: 'ต้นทุนขายต่อ kWh', val: cpk !== null ? nf(cpk, 2) : null, unit: 'บาท/kWh', sub: lk ? `ต้นทุนขาย งวด ${thM(lk.pm)} ÷ kWh เดือนผลิตเดียวกัน · ไม่รวมค่าซ่อมแซมและค่าเสื่อม (จัดกลุ่มตามรายงานบัญชี)` : '' })}
     </div>
     <section class="card"><div class="head"><div><h2>รายได้ ต้นทุน และกำไรรายเดือน (งวดบัญชี)</h2><p class="sub">Ledger · ทุกเดือนเป็นผลเบื้องต้น ยังไม่มีข้อมูลยืนยันการปิดบัญชี · เส้น = kWh ขายตามเดือนผลิตเดียวกัน</p></div></div>
-      ${chart({ title: 'รายได้และต้นทุนรายเดือน', labels: months().map(thM), bars: [{ name: 'รายได้ขายไฟฟ้า', color: 'var(--bar1)', vals: months().map(m => S.pnl.lines.rev_sales[m]) }, { name: 'ต้นทุนขาย (51x)', color: 'var(--bar3)', vals: months().map(m => S.pnl.lines.cos[m]) }, { name: 'กำไรก่อนภาษี', color: 'var(--bar2)', vals: months().map(m => S.pnl.lines.ebt[m]) }],
+      ${chart({ title: 'รายได้และต้นทุนรายเดือน', labels: months().map(thM), bars: [{ name: 'รายได้ขายไฟฟ้า', color: 'var(--bar1)', vals: months().map(m => S.pnl.lines.rev_sales[m]) }, { name: 'ต้นทุนขาย', color: 'var(--bar3)', vals: months().map(m => S.pnl.lines.cos[m]) }, { name: 'กำไรก่อนภาษี', color: 'var(--bar2)', vals: months().map(m => S.pnl.lines.ebt[m]) }],
         line: { name: 'kWh ขาย (เดือนผลิต)', vals: months().map(m => (M.prodRow(S, m) || {}).kwh || null), fmt: v => nf(v / 1000, 0) + 'k' }, yfmt: mfmt,
         tip: i => { const m = months()[i], L = S.pnl.lines, p = M.prodRow(S, m); return `${thML(m)} · รายได้ ${MB(L.rev_sales[m])} · ต้นทุนขาย ${MB(L.cos[m])} · กำไรก่อนภาษี ${MB(L.ebt[m])} · kWh ${p && p.kwh ? nf(p.kwh) : 'N/A'}`; } })}
       <p class="note">หน่วยแกนซ้าย: ล้านบาท</p></section>
@@ -232,7 +232,7 @@
     const accRows = S.pnl.accounts.map(a => ({ acc: a.acc, name: a.name, group: (S.meta.pnl_groups.find(g => g.key === a.group) || {}).label, amt: M.sum(ms, m => a.m[m] || 0) })).filter(a => a.amt);
     return `<div class="grid g4">
       ${kpi({ label: 'รายได้ขายไฟฟ้า', val: MBv(T.rev_sales)[0], unit: MBv(T.rev_sales)[1], sub: periodTxt() })}
-      ${kpi({ label: 'อัตรากำไรขั้นต้น', val: M.pct(T.gp, T.rev_sales) === null ? null : nf(M.pct(T.gp, T.rev_sales), 1), unit: '%', sub: 'กำไรขั้นต้น = รายได้ขาย − ต้นทุนขายหัวบัญชี 51x (ไม่รวมค่าเสื่อมที่อยู่ในหมวด 5309)' })}
+      ${kpi({ label: 'อัตรากำไรขั้นต้น', val: M.pct(T.gp, T.rev_sales) === null ? null : nf(M.pct(T.gp, T.rev_sales), 1), unit: '%', sub: 'กำไรขั้นต้น = รายได้ขาย − ต้นทุนขาย (5101/5111/512x) · ค่าซ่อมแซม 513x อยู่ในค่าใช้จ่ายขายและบริหารตามรายงานบัญชีที่นำเสนอ CEO' })}
       ${kpi({ label: 'EBITDA', val: MBv(T.ebitda)[0], unit: MBv(T.ebitda)[1], sub: periodTxt() })}
       ${kpi({ label: 'กำไร(ขาดทุน)สุทธิ', val: MBv(T.np)[0], unit: MBv(T.np)[1], sub: 'ยังไม่มีรายการภาษีเงินได้ในงวด — ผลเบื้องต้น', c: T.np < 0 ? 'warn' : '' })}
     </div>
@@ -391,7 +391,7 @@
     const ea = M.estAccuracy(S), ms = months(), L = S.pnl.lines, rev = M.sum(ms, m => L.rev_sales[m]);
     const cat = {}; S.mat_lines.filter(x => ms.indexOf(x.ym) >= 0).forEach(x => { cat[x.cat] = (cat[x.cat] || 0) + x.net; });
     const comp = [['ต้นทุนดำเนินการ (5101000)', M.sum(ms, m => (S.pnl.accounts.find(a => a.acc === '5101000') || { m: {} }).m[m] || 0)], ['ซ่อมบำรุงและอะไหล่', M.sum(S.maint_ledger.filter(x => ms.indexOf(x.ym) >= 0 && x.acc.startsWith('51')), x => x.net)],
-      ['ค่าเสื่อมราคา', M.sum(ms, m => L.dep[m])], ['ค่าใช้จ่ายบริหาร', M.sum(ms, m => L.admin[m])], ['ดอกเบี้ยจ่าย', M.sum(ms, m => L.int[m])]];
+      ['ค่าเสื่อมราคา', M.sum(ms, m => L.dep[m])], ['ค่าใช้จ่ายบริหารอื่น', M.sum(ms, m => L.admin[m])], ['ดอกเบี้ยจ่าย', M.sum(ms, m => L.int[m])]];
     return `<div class="grid g4">
       ${kpi({ label: 'สัดส่วนรายได้จากลูกค้ารายใหญ่สุด', val: '100', unit: '%', sub: `ลูกค้ารายเดียว ${esc(S.sales[0] ? S.sales[0].customer : '')} ตามสัญญา ${esc((S.sales.find(s => s.contract) || {}).contract || '')}` })}
       ${kpi({ label: 'ความคลาดเคลื่อนประมาณการรายได้', val: ea ? nf(ea.mape, 1) : null, unit: '%', sub: ea ? `เฉลี่ยค่าสัมบูรณ์ ${ea.n} เดือนผลิต` : '' })}
@@ -400,7 +400,7 @@
     </div>
     <section class="card"><div class="head"><div><h2>โครงสร้างต้นทุนเทียบรายได้ขาย</h2><p class="sub">ม.ค.–${thM(ms[ms.length - 1])} · Ledger ผลเบื้องต้น · รายได้ ${MB(rev)}</p></div></div>
       ${comp.map(([lab, v]) => `<div class="bar-row"><span>${esc(lab)}</span><span class="bar-track"><span class="bar-fill" style="width:${Math.min(100, Math.max(0, v / rev * 100))}%"></span></span><span class="num">${nf(v / rev * 100, 1)}% · ${MB(v)}</span></div>`).join('')}
-      <p class="note" style="margin-top:8px">ซ่อมบำรุงในแถวนี้เป็นส่วนหนึ่งของบัญชี 51x และค่าเสื่อม/บริหารเป็นหมวด 530 — แต่ละแถวไม่ซ้อนกัน ยกเว้นแถวแรกกับแถวซ่อมบำรุงที่แยกบัญชีกันชัดเจน</p></section>`;
+      <p class="note" style="margin-top:8px">ซ่อมบำรุงและอะไหล่ = บัญชี 5111/513x · ค่าใช้จ่ายบริหารในแถวนี้ไม่รวมค่าซ่อม 5308 — แต่ละแถวไม่ซ้อนกัน</p></section>`;
   }
   function pOps() {
     const subs = [['prod', 'การผลิต'], ['mat', 'วัตถุดิบและต้นทุนผลิต'], ['maint', 'ซ่อมบำรุง']];
@@ -408,14 +408,64 @@
     return nav + (st.sub === 'mat' ? opsMat() : st.sub === 'maint' ? opsMaint() : opsProd());
   }
   function opsProd() {
-    const P = S.prod.filter(p => p.pm >= '2026-01');
-    return `<div class="grid g3">
-      ${kpi({ label: 'kWh ผลิต (Generation)', val: null, na: 'รอแหล่งข้อมูล', sub: 'ยังไม่มีข้อมูลมิเตอร์ผลิต/ใช้ภายใน/ส่งออกรายวัน' })}
-      ${kpi({ label: 'ชั่วโมงเดินเครื่อง / Availability', val: null, na: 'รอแหล่งข้อมูล', sub: 'ไม่ใช้สถานะในใบงานสรุป downtime (ข้อความขัดกับสถานะ)' })}
-      ${kpi({ label: 'kWh ขาย (ตาม BL)', val: nf(M.sum(P.filter(p => p.kwh), p => p.kwh)), unit: 'kWh', sub: 'ก.พ.–ก.ย. 2569 · เป็นหน่วยขาย ไม่ใช่หน่วยผลิต' })}
+    const P = S.prod.filter(p => p.pm >= '2026-01'), PR = S.production, PMs = PR ? PR.months.map(m => m.pm).sort() : [];
+    const Mo = PR && PMs.length ? PR.months.find(m => m.pm === st.ppm) || PR.months.find(m => m.pm === PMs[PMs.length - 1]) : null;
+    const Mprev = Mo ? PR.months.find(m => m.pm === PMs[PMs.indexOf(Mo.pm) - 1]) : null, blMo = Mo ? P.find(p => p.pm === Mo.pm && p.kwh) : null;
+    // ตัวเลือกเดือน: สร้างจากเดือนที่มีไฟล์ใน intake/production อัตโนมัติ — เดือนใหม่ขึ้นเองเมื่อ build snapshot ใหม่
+    const picker = Mo ? `<div class="cols" style="align-items:center;gap:10px;margin-bottom:4px"><span class="note">เดือนข้อมูลผลิต</span>${PMs.length > 8
+      ? `<select id="f-ppm" aria-label="เลือกเดือนข้อมูลผลิต">${PMs.slice().reverse().map(m => `<option value="${m}"${m === Mo.pm ? ' selected' : ''}>${thML(m)}</option>`).join('')}</select>`
+      : `<div class="seg2" role="tablist" aria-label="เลือกเดือนข้อมูลผลิต">${PMs.map(m => `<button type="button" role="tab" aria-selected="${m === Mo.pm}" ${drill(() => { st.ppm = m; render(false); })}>${thM(m)}</button>`).join('')}</div>`}
+      <span class="note">มีรายงาน ${PMs.length} เดือน</span></div>` : '';
+    const sold = kpi({ label: 'kWh ขาย (ตาม BL)', val: nf(M.sum(P.filter(p => p.kwh), p => p.kwh)), unit: 'kWh', sub: `${thM(P.filter(p => p.kwh)[0].pm)}–${thM(P.filter(p => p.kwh).slice(-1)[0].pm)} · หน่วยขายตามบิล ไม่ใช่หน่วยผลิต` });
+    const soldChart = `<section class="card"><h2>หน่วยผลิต (รายงานฝ่ายผลิต) และหน่วยขาย (BL) รายเดือน</h2><p class="sub">คนละฐาน — แสดงคู่กันเพื่อดูแนวโน้ม ไม่นำมารวมหรือแทนกัน · เดือนที่ยังไม่มีข้อมูลไม่แสดงแท่ง</p>${(() => {
+      const ms = [...new Set(P.map(p => p.pm).concat(PR ? PR.months.map(m => m.pm) : []))].sort(), prd = pm => { const m = PR && PR.months.find(x => x.pm === pm); return m ? m.kwh : null; }, sl = pm => { const p = P.find(x => x.pm === pm); return p && p.kwh ? p.kwh : null; };
+      return chart({ title: 'kWh รายเดือน', labels: ms.map(thM), bars: [{ name: 'kWh ผลิต (ฝ่ายผลิต)', color: 'var(--bar2)', vals: ms.map(m => prd(m) === null ? null : prd(m) * 100) }, { name: 'kWh ขาย (BL)', color: 'var(--bar1)', vals: ms.map(m => sl(m) === null ? null : sl(m) * 100) }], yfmt: v => nf(v / 100 / 1000, 0) + 'k',
+        tip: i => `${thML(ms[i])} · ผลิต ${prd(ms[i]) === null ? 'N/A' : nf(prd(ms[i])) + ' kWh'} · ขาย ${sl(ms[i]) === null ? 'N/A' : nf(sl(ms[i])) + ' kWh'}` }); })()}</section>`;
+    if (!Mo) return `<div class="grid g3">${kpi({ label: 'kWh ผลิต (Generation)', val: null, na: 'รอแหล่งข้อมูล', sub: 'ยังไม่มีรายงานผลิตจากฝ่ายผลิต' })}${sold}</div>${soldChart}`;
+    const D = PR.daily.filter(d => d.pm === Mo.pm), rec = D.filter(d => !d.no_data);
+    const dd = d => +d.date.slice(8);
+    const g2 = D.filter(d => /G\.?2|Gen\.?2/i.test(d.remark)), ps = D.filter(d => d.palm_stop);
+    const BM = PR.biogas.filter(b => b.date.slice(0, 7) === Mo.pm), B1 = BM.slice(-1)[0];
+    const dPrev = Mprev ? (Mo.kwh - Mprev.kwh) / Mprev.kwh * 100 : null;
+    const tou = [['On-Peak', Mo.on, Mo.target_on, Mo.tou && Mo.tou.on_peak], ['Off-Peak', Mo.off, Mo.target_off, Mo.tou && Mo.tou.off_peak], ['Holiday', Mo.hol, Mo.target_hol, 'วันเสาร์–อาทิตย์'], ['รวม', Mo.kwh, Mo.target, '']];
+    const dcols = [{ k: 'date', label: 'วันที่', fmt: r => thD(r.date) + (r.weekend ? ' <span class="note">(หยุด)</span>' : '') }, { k: 'on_peak_kwh', label: 'On-Peak', r: 1, fmt: r => r.on_peak_kwh == null ? '–' : nf(r.on_peak_kwh) },
+      { k: 'off_peak_kwh', label: 'Off-Peak', r: 1, fmt: r => r.off_peak_kwh == null ? '–' : nf(r.off_peak_kwh) }, { k: 'holiday_kwh', label: 'Holiday', r: 1, fmt: r => r.holiday_kwh == null ? '–' : nf(r.holiday_kwh) },
+      { k: 'total_kwh', label: 'รวม kWh', r: 1, fmt: r => r.no_data ? NA('ไม่มีข้อมูล') : '<b>' + nf(r.total_kwh) + '</b>', csv: r => r.total_kwh == null ? '' : r.total_kwh },
+      { k: 'remark', label: 'หมายเหตุ (ฝ่ายผลิต)', fmt: r => (r.gen_issue ? tag('เครื่องยนต์', 'wait') + ' ' : '') + `<span class="note">${esc(r.remark)}</span>`, csv: r => r.remark }];
+    return `${picker}<div class="grid g4">
+      ${kpi({ label: `kWh ผลิต ${thML(Mo.pm)}`, val: nf(Mo.kwh), unit: 'kWh', sub: `ตามรายงานฝ่ายผลิต · ${Mo.days_recorded}/${Mo.days} วันมีข้อมูล${dPrev == null ? '' : ` · ${dPrev >= 0 ? '+' : ''}${nf(dPrev, 1)}% จาก ${thM(Mprev.pm)}`} · ยังไม่ยืนยันกับมิเตอร์ กฟภ.` })}
+      ${Mo.target ? kpi({ label: 'เทียบเป้าการผลิต', val: nf(Mo.pct_target, 1), unit: '%', sub: `เป้า ${nf(Mo.target)} kWh · ${Mo.kwh < Mo.target ? 'ขาด ' + nf(Mo.target - Mo.kwh) : 'เกิน ' + nf(Mo.kwh - Mo.target)} kWh · เป้าตามรายงานฝ่ายผลิต`, c: Mo.kwh < Mo.target ? 'warn' : '' }) : ''}
+      ${kpi({ label: 'เฉลี่ยต่อวัน', val: nf(Mo.avg_day, 0), unit: 'kWh/วัน', sub: `เฉลี่ยเฉพาะ ${Mo.days_recorded} วันที่มีข้อมูล${Mo.no_data_days.length ? ' · ไม่มีข้อมูล ' + Mo.no_data_days.map(thD).join(', ') : ''}` })}
+      ${sold}
     </div>
-    <section class="card"><h2>หน่วยขายรายเดือน (ฐานเดือนผลิต)</h2>${chart({ title: 'kWh ขายรายเดือน', labels: P.map(p => thM(p.pm)), bars: [{ name: 'kWh ขาย', color: 'var(--bar1)', vals: P.map(p => p.kwh === null ? null : p.kwh * 100) }], yfmt: v => nf(v / 100 / 1000, 0) + 'k', tip: i => `${thML(P[i].pm)} · ${P[i].kwh ? nf(P[i].kwh) + ' kWh' : 'N/A — ไม่มีหน่วยในข้อความ BL'}` })}
-      <p class="note">ไม่ใช้กำลังรับซื้อสูงสุดตามสัญญาเป็นเป้ารายวัน · ยังไม่มีเป้าที่อนุมัติ จึงไม่แสดง % เทียบเป้า</p></section>`;
+    <section class="card"><div class="head"><div><h2>หน่วยผลิตรายวัน ${thML(Mo.pm)} แยกช่วงเวลา</h2><p class="sub">On-Peak ${esc(Mo.tou ? Mo.tou.on_peak : '')} · Off-Peak ${esc(Mo.tou ? Mo.tou.off_peak : '')} · Holiday = เสาร์–อาทิตย์ · ชี้ที่แท่งเพื่อดูหมายเหตุของวัน</p></div><span class="chip">${esc(PR.meta.status)}</span></div>
+      ${chart({ title: 'kWh ผลิตรายวัน', stacked: 1, labels: D.map(d => String(dd(d))), bars: [{ name: 'On-Peak', color: 'var(--bar2)', vals: D.map(d => d.on_peak_kwh == null ? null : d.on_peak_kwh * 100) }, { name: 'Off-Peak', color: 'var(--bar3)', vals: D.map(d => d.off_peak_kwh == null ? null : d.off_peak_kwh * 100) }, { name: 'Holiday', color: 'var(--barded)', vals: D.map(d => d.holiday_kwh == null ? null : d.holiday_kwh * 100) }],
+        yfmt: v => nf(v / 100 / 1000, 0) + 'k', tip: i => `${thD(D[i].date)} · ${D[i].no_data ? 'ไม่มีข้อมูล' : nf(D[i].total_kwh) + ' kWh'}${D[i].remark ? ' · ' + D[i].remark : ''}` })}
+      <div class="grid g3" style="margin-top:12px">
+        <div class="insight ${ps.length ? '' : ''}"><h3>โรงงานปาล์มหยุดผลิต ${ps.length} วัน</h3><div class="note">${ps.map(d => dd(d)).join(', ')} ${thM(Mo.pm)} · ตามหมายเหตุฝ่ายผลิต</div></div>
+        <div class="insight ${g2.length ? 'warn' : ''}"><h3>เครื่องยนต์ G.2 มีหมายเหตุ ${g2.length} วัน</h3><div class="note">ZA error code / แคทแก้ไข · วันที่ ${g2.map(d => dd(d)).join(', ')}</div></div>
+        <div class="insight ${Mo.no_data_days.length ? 'warn' : ''}"><h3>${Mo.no_data_days.length ? 'ไม่มีหน่วยผลิต ' + Mo.no_data_days.length + ' วัน' : 'มีข้อมูลครบทุกวัน'}</h3><div class="note">${Mo.no_data_days.length ? Mo.no_data_days.map(thD).join(', ') + ' — ไม่แทนด้วยศูนย์หรือค่าเฉลี่ย ต้องสอบถามฝ่ายผลิต' : ''}</div></div>
+      </div></section>
+    <div class="grid g2">
+      <section class="card"><h2>เทียบเป้าแยกช่วงเวลา</h2><p class="sub">${esc(Mo.target_status || '')}</p>
+        <div class="tbl-wrap"><table><thead><tr><th>ช่วงเวลา</th><th class="r">ผลิตจริง (kWh)</th><th class="r">เป้า (kWh)</th><th class="r">% เป้า</th></tr></thead><tbody>
+        ${tou.map(([l, a, t, w]) => `<tr${l === 'รวม' ? ' style="font-weight:600"' : ''}><td>${l}${w ? ` <span class="note">${esc(w)}</span>` : ''}</td><td class="r num">${nf(a)}</td><td class="r num">${t ? nf(t) : '–'}</td><td class="r num">${t ? nf(a / t * 100, 1) + '%' : '–'}</td></tr>`).join('')}</tbody></table></div>
+        ${Mo.target_hol && Mo.hol > Mo.target_hol * 1.2 ? '<p class="note" style="margin-top:8px">Holiday เกินเป้ามาก (เป้าอาจคิดจำนวนวันหยุดไม่ตรงเดือนนี้) — ควรยืนยันวิธีตั้งเป้าแต่ละช่วงกับฝ่ายผลิต</p>' : ''}</section>
+      <section class="card"><h2>น้ำเสีย เค้ก และก๊าซ</h2><p class="sub">ปริมาณตามรายงานฝ่ายผลิต ${thML(Mo.pm)} · ยังไม่คำนวณต้นทุนต่อหน่วย (หน่วยและบัญชีวัตถุดิบยังไม่ยืนยัน)</p>
+        <div class="mini">
+          <div class="row"><span>น้ำเสีย POME</span><b>${nf(Mo.pome_m3, 0)} m³</b></div>
+          <div class="row"><span>น้ำเสีย Mix Cake</span><b>${nf(Mo.mixcake_ww_m3, 0)} m³</b></div>
+          <div class="row"><span>น้ำเสียทั้งหมด</span><b>${nf(Mo.ww_total_m3, 0)} m³</b></div>
+          <div class="row"><span>Cake</span><b>${nf(Mo.cake_ton, 2)} ตัน</b></div>
+          <div class="row"><span>ก๊าซชีวภาพทั้งหมด</span><b>${nf(Mo.gas, 0)} Nm³</b></div>
+          <div class="row"><span>หน่วยผลิตต่อก๊าซ <span class="note">(ตามรายงาน ไม่ใช่ค่าประสิทธิภาพที่รับรอง)</span></span><b>${Mo.kwh_per_gas ? nf(Mo.kwh_per_gas, 2) + ' kWh/Nm³' : 'N/A'}</b></div>
+          ${Mo.est_revenue != null ? `<div class="row"><span>ประมาณการรายได้ของฝ่ายผลิต <span class="note">(ไม่ใช่รายได้บัญชี · ${blMo ? 'BL ' + thM(Mo.pm) + ' ' + nf(blMo.kwh) + ' kWh' : 'BL ' + thM(Mo.pm) + ' ยังไม่ออก'})</span></span><b>${B(Mo.est_revenue)} บาท <span class="note">≈ ${nf(Mo.est_rev_per_kwh, 3)} บาท/kWh</span></b></div>` : ''}
+        </div>
+        ${B1 ? `<p class="note" style="margin-top:10px"><b>รายงานก๊าซรายวัน ${thD(B1.date)}</b> (มี ${BM.length} วันในเดือนนี้ · แสดงวันล่าสุด): เครื่อง 1 ${nf(B1.gen1_kwh)} · เครื่อง 2 ${nf(B1.gen2_kwh)} · รวม ${nf(B1.total_gen_kwh)} kWh · ใช้ภายใน ${nf(B1.use_kwh)} kWh (${nf(B1.use_kwh / B1.total_gen_kwh * 100, 1)}%) · ก๊าซเข้าเครื่อง ${nf(B1.biogas_engine_nm3)} Nm³ · น้ำเสียเข้า ${nf(B1.total_ww_in_m3)} m³</p>` : ''}</section>
+    </div>
+    <section class="card"><div class="head"><div><h2>ตารางหน่วยผลิตรายวัน</h2><p class="sub">ค่าตามรายงานฝ่ายผลิต · ยอดรวมรายวันตรวจแล้วว่าเท่ายอดรวมในรายงาน</p></div></div>
+      ${slot({ cols: dcols, rows: D, sort: 'date', dir: 1, size: 31, file: 'PSG_kwh_daily_' + Mo.pm, minw: 900, filters: [{ k: 'kind', label: 'หมายเหตุ', get: r => r.no_data ? 'ไม่มีข้อมูล' : r.gen_issue ? 'มีหมายเหตุเครื่องยนต์' : r.palm_stop ? 'โรงงานปาล์มหยุดผลิต' : 'ปกติ' }] })}</section>
+    ${soldChart}`;
   }
   function opsMat() {
     const ms = months(), cats = S.mat_cats, by = {};
@@ -463,8 +513,8 @@
   function pData() {
     const ds = S.datasets, ok = ds.filter(d => d.ok).length, led = ds.filter(d => d.tool === 'get_ledger');
     const R = [['รายได้ขายไฟฟ้า / P&L รายเดือน (Ledger)', 'ใช้ได้แล้ว', 'ผลเบื้องต้น — ไม่มีสถานะปิดบัญชี'], ['kWh ขาย และราคาเฉลี่ย', 'ต้องยืนยัน', 'อ่านจากข้อความ BL; ม.ค. 69 และก่อนหน้าไม่มีหน่วย'], ['ต้นทุนขาย/kWh', 'ต้องยืนยัน', 'ต้นทุนงวดบัญชี ÷ kWh เดือนผลิตเดียวกัน'],
-      ['อัตรากำไรขั้นต้น / EBITDA', 'ใช้ได้แล้ว', 'นิยามตามหัวบัญชี 51x/530 — บัญชีต้องยืนยันการจัดกลุ่ม'], ['อายุเจ้าหนี้', 'ใช้ได้แล้ว', 'จากรายงาน AP/EXP ค้างจ่าย; รายการยกมาต้องยืนยันสถานะ'], ['ลูกหนี้และอายุหนี้', 'ใช้ได้แล้ว', 'BL ที่ยังไม่ออก IV + รายงานค้างรับ'],
-      ['การรับชำระ (วันเงินเข้า)', 'ต้องยืนยัน', 'ใช้วันที่ IV สถานะ Cash แทนวันเงินเข้า'], ['เงินสด / Cash Flow', 'รอแหล่งข้อมูล', 'ต้องมี bank statement หรือแพ็กเกจ Data Warehouse'], ['kWh ผลิต / ชั่วโมงเดิน / Availability', 'รอแหล่งข้อมูล', 'ต้องมีข้อมูลมิเตอร์และบันทึกเดินเครื่อง'],
+      ['อัตรากำไรขั้นต้น / EBITDA', 'ใช้ได้แล้ว', 'จัดกลุ่มตามรายงานบัญชีที่นำเสนอ CEO (ค่าซ่อมอยู่ในค่าใช้จ่ายขายและบริหาร)'], ['อายุเจ้าหนี้', 'ใช้ได้แล้ว', 'จากรายงาน AP/EXP ค้างจ่าย; รายการยกมาต้องยืนยันสถานะ'], ['ลูกหนี้และอายุหนี้', 'ใช้ได้แล้ว', 'BL ที่ยังไม่ออก IV + รายงานค้างรับ'],
+      ['การรับชำระ (วันเงินเข้า)', 'ต้องยืนยัน', 'ใช้วันที่ IV สถานะ Cash แทนวันเงินเข้า'], ['เงินสด / Cash Flow', 'รอแหล่งข้อมูล', 'ต้องมี bank statement หรือแพ็กเกจ Data Warehouse'], ['kWh ผลิตรายวัน (On/Off-Peak/Holiday)', S.production ? 'ต้องยืนยัน' : 'รอแหล่งข้อมูล', S.production ? 'รายงานฝ่ายผลิตตั้งแต่ ' + S.production.months.map(m => thM(m.pm)).join(', ') + ' · ยังไม่ยืนยันกับมิเตอร์/บิล กฟภ.' : 'ต้องมีรายงานผลิตรายวัน'], ['ชั่วโมงเดินเครื่อง / Availability', 'รอแหล่งข้อมูล', 'รายงานผลิตไม่มีชั่วโมงเดิน/หยุดของแต่ละเครื่อง'],
       ['ต้นทุนวัตถุดิบต่อหน่วย / ต่อ kWh', 'รอแหล่งข้อมูล', 'ต้องมี Material Master และปริมาณรับ/ใช้'], ['หมวดต้นทุน 5101000', 'ต้องยืนยัน', 'จัดหมวดจากข้อความ'], ['ใบงานค้าง/อายุงาน/ใบงานตามเครื่อง', 'ใช้ได้แล้ว', 'snapshot จากระบบแจ้งซ่อม'],
       ['MTBF / MTTR / PM Compliance', 'รอแหล่งข้อมูล', 'ต้องมีชั่วโมงเดิน เหตุเสียยืนยัน แผน PM'], ['SLA ซ่อม', 'ต้องยืนยัน', 'ต้องยืนยันกฎเวลาและจุดวัด'], ['ค่าซ่อมต่อใบงาน/เครื่องจักร', 'รอแหล่งข้อมูล', 'ต้องมีตารางเชื่อมใบงาน–PO ที่ยืนยัน'],
       ['โครงการ: สถานะ/กำหนดส่ง/งานย่อยเสร็จ (ClickUp)', 'ต้องยืนยัน', 'ดึงจาก ClickUp แล้ว · การจัดประเภทโครงการยังเป็นข้อเสนอ รอผู้รับผิดชอบยืนยัน'], ['โครงการ: งบอนุมัติ', 'รอแหล่งข้อมูล', 'ยังไม่มีเอกสารงบลงทุนที่อนุมัติ'], ['โครงการ: ต้นทุนที่เชื่อมโครงการ', 'ต้องยืนยัน', 'มียอดบันทึกสินทรัพย์ 1701xxx แต่ยังไม่มีคู่ mapping ที่ยืนยัน'], ['โครงการ: Physical Progress', 'รอแหล่งข้อมูล', 'ต้องมาจากผู้ควบคุมงาน ไม่ใช้สัดส่วนงานย่อยแทน'], ['Resource Utilization', 'ไม่เหมาะกับ PSG', 'ไม่มีชั่วโมงทำงานจริง และ ClickUp ไม่มี Time Estimate/Time Spent'], ['CRM (Lead/Pipeline/Win Rate)', 'ไม่เหมาะกับ PSG', 'ลูกค้ารายเดียวตามสัญญา VSPP'], ['CLV', 'ไม่เหมาะกับ PSG', 'ไม่มีนิยามที่ใช้ได้'], ['เทียบปีก่อน (YoY)', 'รอแหล่งข้อมูล', 'Ledger เริ่มปี 2569']];
@@ -475,7 +525,7 @@
       ${kpi({ label: 'ข้อมูล ณ วันที่', val: thD(S.meta.asof), sub: `สร้าง snapshot ${esc(S.meta.built.slice(0, 16).replace('T', ' '))} น.` })}
       ${kpi({ label: 'Mapping version', val: S.meta.mapping_version, sub: 'config/mapping.json' })}
     </div>
-    <section class="card"><h2>ผลตรวจความถูกต้อง</h2><div class="mini" style="margin-top:8px">${S.checks.concat(S.projects ? S.projects.checks.map(c => ({ level: c.level, msg: 'ClickUp/โครงการ: ' + c.msg })) : []).map(c => `<div class="row"><span>${esc(c.msg)}</span><b>${c.level === 'pass' ? tag('ผ่าน', 'fact') : c.level === 'warn' ? tag('ข้อจำกัด', 'wait') : tag('ไม่ผ่าน', 'bad')}</b></div>`).join('')}</div></section>
+    <section class="card"><h2>ผลตรวจความถูกต้อง</h2><div class="mini" style="margin-top:8px">${S.checks.concat(S.production ? S.production.checks.map(c => ({ level: c.level, msg: 'ข้อมูลผลิต: ' + c.msg })) : [], S.projects ? S.projects.checks.map(c => ({ level: c.level, msg: 'ClickUp/โครงการ: ' + c.msg })) : []).map(c => `<div class="row"><span>${esc(c.msg)}</span><b>${c.level === 'pass' ? tag('ผ่าน', 'fact') : c.level === 'warn' ? tag('ข้อจำกัด', 'wait') : tag('ไม่ผ่าน', 'bad')}</b></div>`).join('')}</div></section>
     <section class="card"><h2>ความพร้อมของ KPI</h2>${slot({ cols: [{ k: 0, label: 'KPI' }, { k: 1, label: 'สถานะ', fmt: r => tag(r[1], cls(r[1])) }, { k: 2, label: 'หมายเหตุ' }], rows: R, size: 25, file: 'PSG_kpi_readiness', filters: [{ k: 1, label: 'สถานะ' }] })}</section>
     <section class="card"><h2>ชุดข้อมูลต้นทาง</h2>${slot({ cols: [{ k: 'tool', label: 'เครื่องมือ' }, { k: 'params', label: 'พารามิเตอร์', fmt: r => esc(JSON.stringify(r.params)), csv: r => JSON.stringify(r.params) }, { k: 'rows', label: 'แถว', r: 1 }, { k: 'http', label: 'ผล' }, { k: 'fetched_at', label: 'ดึงเมื่อ' }], rows: ds, sort: 'tool', dir: 1, file: 'PSG_datasets' })}</section>`;
   }
@@ -495,7 +545,8 @@
     $('#tabs').innerHTML = `<span class="track">${PAGES.map(([k, l]) => `<a href="#/${k}" ${k === st.page ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</span>`;
     $('#ptitle').textContent = st.page === 'exec' ? 'PSG Executive Dashboard' : title;
     $('#psub').textContent = 'ภาพรวมธุรกิจ การเงิน การผลิต และซ่อมบำรุง · ' + S.meta.company;
-    $('#status').innerHTML = st.page === 'proj' && S.projects ? `<span class="chip"><span class="dot"></span>ClickUp ณ ${thD(S.projects.meta.fetched_at)}</span><span class="chip"><span class="dot"></span>TRCLOUD ณ ${thD(S.meta.asof)}</span><span class="chip warn">การจัดประเภทโครงการยังเป็นข้อเสนอ</span>`
+    $('#status').innerHTML = st.page === 'ops' && S.production && st.sub === 'prod' ? `<span class="chip"><span class="dot"></span>ข้อมูลผลิต ถึง ${thD(S.production.daily.slice(-1)[0].date)}</span><span class="chip"><span class="dot"></span>TRCLOUD ณ ${thD(S.meta.asof)}</span><span class="chip warn">หน่วยผลิตยังไม่ยืนยันกับมิเตอร์</span>`
+      : st.page === 'proj' && S.projects ? `<span class="chip"><span class="dot"></span>ClickUp ณ ${thD(S.projects.meta.fetched_at)}</span><span class="chip"><span class="dot"></span>TRCLOUD ณ ${thD(S.meta.asof)}</span><span class="chip warn">การจัดประเภทโครงการยังเป็นข้อเสนอ</span>`
       : `<span class="chip"><span class="dot"></span>ข้อมูล ณ ${thD(S.meta.asof)}</span><span class="chip warn">ผลเบื้องต้น/ยังไม่ปิดบัญชี</span>`;
     const per = usesPeriod();
     $('#filters').innerHTML = per ? filters() : '';
@@ -506,6 +557,7 @@
     try { main.innerHTML = fn() + (per ? '' : `<div class="note-bar">${periodNote()}</div>`); } catch (e) { main.innerHTML = `<div class="state err">แสดงผลไม่สำเร็จ: ${esc(e.message)}</div>`; console.error(e); return; }
     main.querySelectorAll('[data-table]').forEach(el => mountTable(el, TB[+el.dataset.table]));
     main.querySelectorAll('[data-tree]').forEach(el => mountTree(el, TR[+el.dataset.tree]));
+    const fp = $('#f-ppm'); if (fp) fp.onchange = () => { st.ppm = fp.value; render(false); };
     document.documentElement.classList.toggle('no-anim', anim === false);
     if (anim !== false) countUp(main, GEN);
     $('#foot').innerHTML = `PSG Executive Dashboard · ข้อมูลจาก TRCloud (อ่านอย่างเดียว)${S.projects ? ', ClickUp (อ่านอย่างเดียว)' : ''} และไฟล์ใบงานซ่อม · ข้อมูลภายในสำหรับผู้บริหาร ห้ามเผยแพร่ · สร้าง ${esc(S.meta.built.slice(0, 16).replace('T', ' '))} น.`;

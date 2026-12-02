@@ -28,9 +28,22 @@ class Snapshot(unittest.TestCase):
             self.assertEqual(L['np'][m], L['ebt'][m] - L['tax'][m])
     def test_accounts_sum_to_groups(self):
         L = self.S['pnl']['lines']
-        for g in ('rev_sales', 'cos', 'admin', 'dep', 'int'):
+        for g in ('rev_sales', 'cos', 'rm', 'admin', 'dep', 'int', 'tax'):
             for m in self.S['meta']['pnl_months']:
                 self.assertEqual(L[g][m], sum(a['m'][m] for a in self.S['pnl']['accounts'] if a['group'] == g))
+    def test_grouping_as_ceo_report(self):
+        """จัดกลุ่มตามรายงานบัญชีนำเสนอ CEO: ค่าซ่อม 513x/5308x ไม่อยู่ในต้นทุนขาย · EBITDA หักค่าซ่อม"""
+        A = self.S['pnl']['accounts']; L = self.S['pnl']['lines']
+        self.assertFalse([a for a in A if a['group'] == 'cos' and a['acc'].startswith(('513', '5308'))])
+        self.assertTrue(all(a['group'] == 'rm' for a in A if a['acc'].startswith(('513', '5308'))))
+        for m in self.S['meta']['pnl_months']:
+            self.assertEqual(L['ebitda'][m], L['rev_sales'][m] + L['rev_other'][m] - L['cos'][m] - L['sell'][m] - L['rm'][m] - L['admin'][m])
+    def test_tax_from_report_only_when_ledger_empty(self):
+        A = [a for a in self.S['pnl']['accounts'] if a['group'] == 'tax']
+        mr = [a for a in A if a.get('src') == 'mgmt_report']; led = [a for a in A if not a.get('src')]
+        for a in mr:
+            for m, v in a['m'].items():
+                if v: self.assertFalse(any(b['m'].get(m) for b in led), m)
     def test_revenue_reversal_logic(self):
         """เดือนบัญชี M = ประมาณการ M + (จริง M−1 − ประมาณการ M−1) + รายการปรับปรุง (กลับรายการไม่ถูกนับซ้ำ)"""
         R, L = self.S['revenue'], self.S['pnl']['lines']['rev_sales']
@@ -62,11 +75,15 @@ class Maintenance(unittest.TestCase):
     def test_reimport_same_file_idempotent(self):
         xl = glob.glob(os.path.join(ROOT, 'om', '*.xlsx'))
         if not xl: self.skipTest('ไม่มีไฟล์ใบงาน')
-        hp = os.path.join(ROOT, 'data', 'maintenance_history.json')
-        subprocess.run([sys.executable, os.path.join(ROOT, 'scripts', 'import_maintenance.py'), xl[0]], check=True, capture_output=True)
-        n1 = len(json.load(open(hp))); r1 = len(json.load(open(os.path.join(ROOT, 'data', 'maintenance.json')))['rows'])
-        subprocess.run([sys.executable, os.path.join(ROOT, 'scripts', 'import_maintenance.py'), xl[0]], check=True, capture_output=True)
-        self.assertEqual(n1, len(json.load(open(hp)))); self.assertEqual(r1, len(json.load(open(os.path.join(ROOT, 'data', 'maintenance.json')))['rows']))
+        hp = os.path.join(ROOT, 'data', 'maintenance_history.json'), os.path.join(ROOT, 'data', 'maintenance.json')
+        keep = {f: open(f, 'rb').read() for f in hp if os.path.exists(f)}   # ห้ามทับข้อมูลจริง — คืนไฟล์เดิมเสมอหลังทดสอบ
+        try:
+            subprocess.run([sys.executable, os.path.join(ROOT, 'scripts', 'import_maintenance.py'), xl[0]], check=True, capture_output=True)
+            n1 = len(json.load(open(hp[0]))); r1 = len(json.load(open(hp[1]))['rows'])
+            subprocess.run([sys.executable, os.path.join(ROOT, 'scripts', 'import_maintenance.py'), xl[0]], check=True, capture_output=True)
+            self.assertEqual(n1, len(json.load(open(hp[0])))); self.assertEqual(r1, len(json.load(open(hp[1]))['rows']))
+        finally:
+            for f, b in keep.items(): open(f, 'wb').write(b)
     def test_no_person_names_stored(self):
         d = json.load(open(os.path.join(ROOT, 'data', 'maintenance.json')))
         for r in d['rows']:

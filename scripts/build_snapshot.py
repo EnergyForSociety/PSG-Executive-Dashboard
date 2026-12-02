@@ -73,19 +73,20 @@ def build(asof):
     ledger, acc_name, pages = [], {}, defaultdict(list)
     for c in calls:
         if c['tool'] != 'get_ledger' or not c['data']: continue
-        acc = c['params'].get('acc_code'); start = int(c['params'].get('start') or 0)
-        pages[acc].append((start, len(c['data']['result'])))
+        acc = c['params'].get('acc_code'); start = int(c['params'].get('start') or 0)   # acc_code อาจเป็นหลายบัญชีคั่นด้วย comma (ดึงครั้งเดียว)
+        accs = set(acc.split(',')); lim = int(c['params'].get('limit') or 100)
+        pages[acc].append((start, len(c['data']['result']), lim))
         for r in c['data']['result']:
-            if r['acc_code'] != acc: checks.append(('fail', f'Ledger {acc} มีบรรทัดบัญชีอื่น {r["acc_code"]}')); continue
-            acc_name[acc] = r.get('acc_th') or acc
-            ledger.append({'acc': acc, 'date': r['date'], 'ym': r['date'][:7], 'ref': r['ref_no'], 'dr': sat(r['dr']) or 0, 'cr': sat(r['cr']) or 0,
+            if r['acc_code'] not in accs: checks.append(('fail', f'Ledger {acc[:30]} มีบรรทัดบัญชีอื่น {r["acc_code"]}')); continue
+            acc_name[r['acc_code']] = r.get('acc_th') or r['acc_code']
+            ledger.append({'acc': r['acc_code'], 'date': r['date'], 'ym': r['date'][:7], 'ref': r['ref_no'], 'dr': sat(r['dr']) or 0, 'cr': sat(r['cr']) or 0,
                            'note': ws(r.get('acc_note') or r.get('note1')), 'note1': ws(r.get('note1')), 'by': r.get('create_by')})
     incomplete = []
     for acc, ps in pages.items():
         ps.sort(); last = ps[-1]
-        if last[1] >= 100: incomplete.append(acc)
+        if last[1] >= last[2]: incomplete.append(acc[:30])
     if incomplete: checks.append(('warn', 'Ledger อาจยังดึงไม่ครบหน้า (หน้าสุดท้ายเต็ม 100): ' + ', '.join(incomplete)))
-    else: checks.append(('pass', f'Ledger ดึงครบทุกหน้า {len(pages)} บัญชี ({len(ledger)} บรรทัด)'))
+    else: checks.append(('pass', f'Ledger ดึงครบทุกหน้า {len({l["acc"] for l in ledger})} บัญชี ({len(ledger)} บรรทัด)'))
 
     def group_of(acc):
         for g in cfg['pnl_groups']:
@@ -111,13 +112,34 @@ def build(asof):
         g = group_of(acc); vals = {m: acc_month[acc].get(m, 0) for m in months}
         if not any(vals.values()) and not any(acc_month[acc].values()): continue
         accounts.append({'acc': acc, 'name': acc_name.get(acc, acc), 'group': g['key'], 'm': vals, 'outside': {m: v for m, v in acc_month[acc].items() if m not in months}})
+    # ภาษีเงินได้: ใน TRCLOUD (6001000) ไม่มีรายการ → ใช้ตัวเลขจากรายงานบัญชีที่นำเสนอ CEO (intake/mgmt_report.json) เฉพาะเดือนที่ Ledger ไม่มี
+    mr_path = os.path.join(ROOT, 'intake', 'mgmt_report.json'); MR = json.load(open(mr_path, encoding='utf-8')) if os.path.exists(mr_path) else None
+    if MR:
+        tx = {m: int(round(v['baht'] * 100)) for m, v in MR['use']['tax']['months'].items() if m in months and v['baht']}
+        led_tax = {m for a in accounts if a['group'] == 'tax' for m in months if a['m'].get(m)}
+        tx = {m: v for m, v in tx.items() if m not in led_tax}
+        if tx:
+            accounts.append({'acc': '6001000', 'name': 'ภาษีเงินได้นิติบุคคล (จากรายงานบัญชี — ไม่มีใน TRCLOUD)', 'group': 'tax', 'm': {m: tx.get(m, 0) for m in months}, 'outside': {}, 'src': 'mgmt_report'})
+            checks.append(('warn', f'ภาษีเงินได้นิติบุคคล {", ".join(m for m in sorted(tx))} รวม {sum(tx.values()) / 100:,.2f} บาท ใช้ตัวเลขจากรายงานบัญชี ({MR["source"]["file"]} ชีท PL) — บัญชี 6001000 ใน TRCLOUD ไม่มีรายการ (บันทึกในโปรแกรม Express)'))
     G = {g['key']: {m: sum(a['m'][m] for a in accounts if a['group'] == g['key']) for m in months} for g in cfg['pnl_groups']}
     pnl = OrderedDict()
-    for k in ('rev_sales', 'rev_other', 'cos', 'sell', 'admin', 'dep', 'int', 'tax'): pnl[k] = G[k]
+    for k in ('rev_sales', 'rev_other', 'cos', 'sell', 'rm', 'admin', 'dep', 'int', 'tax'): pnl[k] = G[k]
     pnl['gp'] = {m: G['rev_sales'][m] - G['cos'][m] for m in months}
-    pnl['ebitda'] = {m: G['rev_sales'][m] + G['rev_other'][m] - G['cos'][m] - G['sell'][m] - G['admin'][m] for m in months}
+    pnl['ebitda'] = {m: G['rev_sales'][m] + G['rev_other'][m] - G['cos'][m] - G['sell'][m] - G['rm'][m] - G['admin'][m] for m in months}
     pnl['ebt'] = {m: pnl['ebitda'][m] - G['dep'][m] - G['int'][m] for m in months}
     pnl['np'] = {m: pnl['ebt'][m] - G['tax'][m] for m in months}
+    if MR:  # เทียบกับรายงานบัญชี (ไม่แทนตัวเลข Ledger) — ส่วนต่างที่คาดไว้คือ Adj for Management ที่ไม่ได้ลงใน TRCLOUD
+        for k, lab in (('rev_sales', 'ยอดขาย'), ('dep', 'ค่าเสื่อมราคา'), ('int', 'ดอกเบี้ยจ่าย'), ('ebt', 'กำไรก่อนภาษี'), ('np', 'กำไรสุทธิ')):
+            ref = MR['compare'].get(k)
+            if not ref: continue
+            ms = [m for m in months if m in ref['months']]
+            diff = {m: pnl[k][m] - int(round(ref['months'][m]['baht'] * 100)) for m in ms}
+            bad = {m: d for m, d in diff.items() if abs(d) > 100}
+            if not bad: checks.append(('pass', f'{lab} ตรงกับรายงานบัญชีนำเสนอ CEO ทุกเดือน ({ms[0]} ถึง {ms[-1]})'))
+            else: checks.append(('warn', f'{lab} ต่างจากรายงานบัญชี {len(bad)} เดือน รวม {sum(bad.values()) / 100:+,.2f} บาท (Ledger − รายงาน) — ส่วนใหญ่มาจาก Adj for Management ที่ฝ่ายบัญชีปรับนอก TRCLOUD'))
+        mgmt_ref = {'file': MR['source']['file'], 'sha256': MR['source']['sha256'][:12], 'imported_at': MR['source']['imported_at'],
+                    'lines': {k: {m: int(round(v['baht'] * 100)) for m, v in r['months'].items() if m in months} for k, r in MR['compare'].items()}}
+    else: mgmt_ref = None
 
     # ---------- รายได้ 4001000: ประมาณการ / กลับรายการ / รายได้จริง ต่อเดือนผลิต ----------
     rev = defaultdict(lambda: {'est': None, 'est_ref': None, 'rev_reversal': None, 'actual': None, 'actual_ref': None, 'actual_date': None, 'adj': 0})
@@ -242,7 +264,7 @@ def build(asof):
                  'system': 'PSG Executive Dashboard', 'pnl_months': months, 'pnl_last': last_m, 'pnl_after': after,
                  'mapping_version': cfg['version'], 'material_rules': cfg['material_rules']['rules'], 'pnl_groups': [{k: g[k] for k in ('key', 'label', 'prefixes')} for g in cfg['pnl_groups']],
                  'kwh_rule': KWH_RULE, 'pm_rules': [PMONTH_RULE_TEXT, PMONTH_RULE_NUM]},
-        'pnl': {'accounts': accounts, 'lines': pnl},
+        'pnl': {'accounts': accounts, 'lines': pnl, 'mgmt_ref': mgmt_ref},
         'revenue': {m: v for m, v in sorted(rev.items())},
         'sales': sales, 'prod': prod, 'coll': coll, 'ar_open': ar_open, 'ar_due_api': len(rdue),
         'mat_lines': mat_lines, 'mat_cats': mat_cats, 'om_check': om_check,
@@ -261,6 +283,10 @@ if __name__ == '__main__':
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         import build_projects
         s['projects'] = build_projects.build(s)
+    if os.path.isdir(os.path.join(ROOT, 'intake', 'production')):   # ข้อมูลผลิตจากฝ่ายผลิต (ถ้ามี)
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import build_production
+        s['production'] = build_production.build(s)
     os.makedirs(DATA, exist_ok=True)
     json.dump(s, open(os.path.join(DATA, 'snapshot.json'), 'w', encoding='utf-8'), ensure_ascii=False)
     L = s['pnl']['lines']; ms = s['meta']['pnl_months']
@@ -268,3 +294,4 @@ if __name__ == '__main__':
     print('BL', len(s['sales']), '· ใบงาน', len((s['maint'] or {}).get('rows', [])))
     for c in s['checks']: print(' ', c['level'].upper(), c['msg'])
     for c in (s.get('projects') or {}).get('checks', []): print('  [ClickUp]', c['level'].upper(), c['msg'])
+    for c in (s.get('production') or {}).get('checks', []): print('  [ผลิต]', c['level'].upper(), c['msg'])

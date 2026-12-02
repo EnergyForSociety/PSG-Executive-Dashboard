@@ -15,6 +15,7 @@
 | Source adapter (ClickUp) | `scripts/ingest_clickup.py` | อ่านผลเรียก ClickUp MCP (อ่านอย่างเดียว · PSG Space เท่านั้น) จาก transcript → `raw/clickup/` · หรือให้ผู้ช่วยบันทึกผลดิบตาม `docs/PROJECTS.md` |
 | ทะเบียนโครงการ / mapping | `intake/project_registry.json`, `intake/project_links.json` | จัดประเภทงาน ClickUp เป็นโครงการ (proposed/confirmed) และเชื่อมรายการลงทุน TRCLOUD แบบหลายต่อหลาย · แม่แบบ `templates/project_links.example.json` |
 | โครงการ | `scripts/build_projects.py` | ClickUp → ตัดซ้ำด้วย Task ID, hierarchy หลายชั้น, จัดประเภท, ข้อสังเกต + รายการลงทุน 1701xxx → `snapshot.projects` (ถูกเรียกจาก `build_snapshot.py` เมื่อมี `raw/clickup/`) |
+| ข้อมูลผลิต (ฝ่ายผลิต) | `intake/production/`, `scripts/build_production.py` | หน่วยผลิตรายวัน On-Peak/Off-Peak/Holiday + หมายเหตุ (`psg_kwh_YYYY-MM.csv`), ยอดรวม/เป้า/น้ำเสีย/เค้ก/ก๊าซ (`psg_month_YYYY-MM.json`), รายงานก๊าซรายวัน (`psg_biogas_daily.csv`) → `snapshot.production` · หยุดถ้าผลรวมรายวันไม่เท่ายอดในรายงาน |
 | Import ใบงาน | `scripts/import_maintenance.py` | Excel ระบบแจ้งซ่อม → `data/maintenance.json` (เก็บไฟล์/ชีท/แถว/sha256 · นำเข้าไฟล์เดิมซ้ำไม่เพิ่มยอด · ไม่เก็บชื่อบุคคล) |
 | Mapping | `config/mapping.json` | กลุ่มบัญชี P&L ตามหัวบัญชี COA, บัญชีซ่อมบำรุง, กฎจัดหมวดต้นทุน 5101000 |
 | Normalization + Calculation | `scripts/build_snapshot.py` | Decimal → สตางค์, แยกฐานเวลา, P&L จาก Ledger, ตรวจความสอดคล้อง → `data/snapshot.json` |
@@ -28,7 +29,8 @@
    `python3 scripts/ingest_session.py <transcript.jsonl>`
 2. วางไฟล์ใบงานซ่อมใน `om/` แล้วรัน `python3 scripts/import_maintenance.py om/<ไฟล์>.xlsx`
 3. ClickUp (หน้าโครงการ): ให้ผู้ช่วยดึง PSG Space แบบอ่านอย่างเดียวลง `raw/clickup/` ตาม `docs/PROJECTS.md` (หรือ `python3 scripts/ingest_clickup.py <transcript.jsonl>`) แล้วตรวจทะเบียน/mapping ใน `intake/`
-4. `python3 scripts/build_snapshot.py --asof YYYY-MM-DD` — อ่านผล PASS/WARN ท้ายคำสั่ง (อัปเดตเฉพาะ ClickUp โดยไม่ดึง TRCloud ใหม่: `python3 scripts/build_projects.py`)
+4. ข้อมูลผลิตรายเดือน: วางไฟล์ 3 แบบใน `intake/production/` ตามรูปแบบใน `docs/KPI-DEFINITIONS.md` (หมวดหน่วยผลิต) แล้ว `python3 scripts/build_production.py` (หรือรวมใน build_snapshot) · เดือนใหม่ขึ้นในตัวเลือกเดือนของหน้า ปฏิบัติการ > การผลิต อัตโนมัติ (ค่าเริ่มต้นเป็นเดือนล่าสุด) — ไม่ต้องแก้โค้ด
+4.1 `python3 scripts/build_snapshot.py --asof YYYY-MM-DD` — อ่านผล PASS/WARN ท้ายคำสั่ง (อัปเดตเฉพาะ ClickUp โดยไม่ดึง TRCloud ใหม่: `python3 scripts/build_projects.py`)
 5. ตรวจในเครื่อง: `node scripts/serve.js` แล้วเปิด http://127.0.0.1:8090/web/ (ฟังเฉพาะเครื่องนี้)
 6. สร้างเว็บ: `node scripts/build-static.js --key C:\mcp\keys\psg-dash-key.txt --out site`
    (ไม่มีไฟล์กุญแจ → สร้างใหม่ให้ · ห้ามเก็บกุญแจในโฟลเดอร์โครงการ — สคริปต์จะปฏิเสธ · สคริปต์ตรวจไม่ให้เลขเอกสาร/ชื่อคู่ค้า/ชื่องานและ ID ของ ClickUp หลุดในไฟล์ที่ไม่เข้ารหัส)
