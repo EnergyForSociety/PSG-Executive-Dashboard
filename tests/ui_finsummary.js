@@ -26,6 +26,16 @@ const mb = x => x < 0 ? `(${(-x / 1e6).toFixed(2)})` : (x / 1e6).toFixed(2);
   if (G) { const py = String(+m2.slice(0, 4) - 1) + m2.slice(4), t1 = await p.$$eval('.fs-t:nth-of-type(1) tbody tr', a => a.map(r => [...r.cells].map(c => c.textContent)));
     const exp = G.pl.income[py] / 100, cell = t1.find(r => r[0] === 'Income')[2], f = x => (x / 1e6).toFixed(2);
     assert.strictEqual(cell, f(exp), 'ปีก่อนใช้ไฟล์บัญชี'); assert.ok(hero.includes('*'), 'ทำเครื่องหมายปีที่มาจากไฟล์บัญชี'); ok++; }
+  // สีไฮไลต์: + เขียว / − แดง ทุกบรรทัด (รวมต้นทุน)
+  // ต้นทุน (COGS, SG&A, ค่าซ่อม) ที่เพิ่มขึ้น = ส้ม
+  const rowsC = await p.$$eval('.fs-t tbody tr', a => a.map(r => [r.cells[0].textContent, r.cells[r.cells.length - 1].textContent.trim(), r.cells[r.cells.length - 1].className]));
+  for (const [lab, t, c] of rowsC) { const cost = lab === 'COGS' || lab === 'SG&A';
+    if (/\+/.test(t)) assert.ok(cost ? /fs-warn/.test(c) : /fs-up/.test(c), (cost ? 'ต้นทุนเพิ่มต้องส้ม: ' : 'บวกต้องเขียว: ') + lab + ' ' + t);
+    else if (/\d/.test(t)) assert.ok(/fs-dn/.test(c), 'ลบต้องแดง: ' + lab + ' ' + t); }
+  const pills = await p.$$eval('.fs-ex', a => a.map(x => [x.querySelector('b').textContent, x.querySelector('.fs-pill').textContent, x.querySelector('.fs-pill').className]));
+  for (const [lab, t, c] of pills) { const cost = /ต้นทุน|ค่าใช้จ่าย|ค่าซ่อม/.test(lab);
+    if (/\+/.test(t)) assert.ok(cost ? /warn/.test(c) : /ok/.test(c), lab + ' ' + t); else if (/\d/.test(t)) assert.ok(/bad/.test(c), lab + ' ' + t); }
+  ok++;
   // แท็บ Financial Summary / Management P&L
   const tabs = await p.$$eval('#ptabs [role=tab]', a => a.map(x => [x.textContent, x.getAttribute('aria-selected')]));
   assert.deepStrictEqual(tabs, [['Financial Summary', 'true'], ['Management P&L', 'false']], 'มี 2 แท็บ ค่าเริ่มต้นเป็น Summary');

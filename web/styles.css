@@ -286,3 +286,9 @@ button.card.kpi { text-align: left; font: inherit; color: inherit; cursor: point
 
 .ptrow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; }
 .ptrow #ptabs:empty { display: none; }
+
+.fs-t td.fs-up, .fs-t .fs-sub td.fs-up { color: var(--ok); }
+.fs-t td.fs-dn, .fs-t .fs-sub td.fs-dn { color: var(--bad); }
+
+.fs-warn, .fs-t td.fs-warn { color: var(--warn); font-weight: 600; }
+.fs-pill.warn { background: var(--warnbg); color: var(--warn); }

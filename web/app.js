@@ -246,7 +246,7 @@
     const ch = (a, b) => a === null || b === null || b === 0 ? null : (a - b) / Math.abs(b) * 100;
     const mb = x => x === null ? '–' : x < 0 ? `(${nf(-x / 1e6, 2)})` : nf(x / 1e6, 2);
     const ROWS = [['income', 'Income'], ['cogs', 'COGS', 1], ['gm', 'Gross Margin'], ['gmp', '% GM'], ['sga', 'SG&A', 1], ['ebitda', 'EBITDA'], ['ebit', 'EBIT'], ['ebt', 'EBT'], ['np', 'Net Income']];
-    const pctCell = (d, cost) => d === null ? '<td class="r num">–</td>' : `<td class="r num ${(cost ? d <= 0 : d >= 0) ? 'fs-up' : 'fs-dn'}">${d >= 0 ? '▲ +' : '▼ '}${nf(d, 1)}%</td>`;
+    const pctCell = (d, cost) => d === null ? '<td class="r num">–</td>' : `<td class="r num ${d > 0 && cost ? 'fs-warn' : d >= 0 ? 'fs-up' : 'fs-dn'}">${d >= 0 ? '▲ +' : '▼ '}${nf(d, 1)}%</td>`;
     const table = (title, la, lb, A, B, tag) => `<section class="card fs-t"><h3>${title}</h3><div class="tbl-wrap"><table><thead><tr><th>ล้านบาท</th><th class="r">${la}</th><th class="r">${lb}</th><th class="r">ผลต่าง</th><th class="r">${tag}</th></tr></thead><tbody>${ROWS.map(([k, l, cost]) => {
         if (k === 'gmp') { const a = gmp(A('income'), A('gm')), b = gmp(B('income'), B('gm')); return `<tr class="fs-sub"><td>${l}</td><td class="r num">${a === null ? '–' : nf(a, 2) + '%'}</td><td class="r num">${b === null ? '–' : nf(b, 2) + '%'}</td><td class="r num">${a === null || b === null ? '–' : (a - b >= 0 ? '+' : '') + nf(a - b, 2) + 'pp'}</td>${pctCell(a === null || b === null ? null : a - b, 0).replace('%', 'pp')}</tr>`; }
         const a = A(k), b = B(k); return `<tr${['gm', 'ebitda', 'np'].indexOf(k) >= 0 ? ' class="fs-b"' : ''}><td>${l}</td><td class="r num">${mb(a)}</td><td class="r num">${mb(b)}</td><td class="r num">${a === null || b === null ? '–' : mb(a - b)}</td>${pctCell(ch(a, b), cost)}</tr>`; }).join('')}</tbody></table></div></section>`;
@@ -254,9 +254,9 @@
       return `<div class="card accent ${a < 0 ? 'warn' : ''} kpi"><span class="lab">${l} – ${thM(m)}</span><span class="val" role="text" aria-label="${esc(l)}: ${mb(a)} ล้านบาท"><span class="v">${mb(a)}</span> <small>ล้านบาท</small></span><span class="full"><span class="${cl(y)}">${f(y)} YoY</span> · <span class="${cl(w)}">${f(w)} MoM</span></span></div>`; };
     const yA = k => ytd(k, Y), yB = k => ytd(k, PY);
     const ex = [['income', 'รายได้รวม', 0], ['cogs', 'ต้นทุนขาย', 1], ['sga', 'ค่าใช้จ่ายขายและบริหาร', 1], ['ebitda', 'EBITDA', 0], ['rm', 'ค่าซ่อมแซมและบำรุงรักษา', 1], ['np', 'กำไร(ขาดทุน)สุทธิ', 0]].map(([k, l, cost]) => {
-      const a = yA(k), b = yB(k), d = ch(a, b), good = d === null ? null : cost ? d <= 0 : d >= 0;
+      const a = yA(k), b = yB(k), d = ch(a, b), good = d === null ? null : d > 0 && cost ? 'warn' : d >= 0;   // + เขียว / − แดง (CEO กำหนด) · ต้นทุนเพิ่ม = ส้ม
       const txt = a === null || b === null ? 'ไม่มีข้อมูลเทียบ' : `${a - b >= 0 ? 'เพิ่มขึ้น' : 'ลดลง'} ${nf(Math.abs(a - b) / 1e6, 2)} ล้านบาท · ${mb(b)} → ${mb(a)}`;
-      return `<div class="fs-ex"><div><b>${l} YTD</b><div class="note">${txt}</div></div><span class="fs-pill ${good === null ? '' : good ? 'ok' : 'bad'}">${d === null ? 'N/A' : (d >= 0 ? '+' : '') + nf(d, 1) + '%'}</span></div>`; }).join('');
+      return `<div class="fs-ex"><div><b>${l} YTD</b><div class="note">${txt}</div></div><span class="fs-pill ${good === null ? '' : good === 'warn' ? 'warn' : good ? 'ok' : 'bad'}">${d === null ? 'N/A' : (d >= 0 ? '+' : '') + nf(d, 1) + '%'}</span></div>`; }).join('');
     const CH = [['income', 'Income'], ['gm', 'Gross Margin'], ['ebitda', 'EBITDA'], ['ebit', 'EBIT'], ['ebt', 'EBT'], ['np', 'Net Income']];
     const pick = `<select id="f-fsm" aria-label="เลือกเดือนรายงาน">${MS.slice().reverse().map(x => `<option value="${x}"${x === m ? ' selected' : ''}>${thML(x)}</option>`).join('')}</select>`;
     return `<section class="card fs-hero"><div class="head"><div><h2>Financial Summary — ${thML(m)}</h2><p class="sub">สรุปผลประกอบการและเปรียบเทียบผลการดำเนินงาน · ปี ${+Y + 543} จาก TRCLOUD (Ledger) โดยตรง · หน่วยล้านบาท</p></div><div class="cols" style="gap:8px;align-items:center">${pick}<span class="tag fact">TRCLOUD</span><span class="tag wait">ผลเบื้องต้น/ยังไม่ปิดบัญชี</span></div></div>
@@ -272,7 +272,8 @@
         <section class="card"><h3>Executive Summary – ประเด็นสำคัญ</h3>${ex}</section>
       </div>
       ${G && G.notes.length ? `<div class="insight" style="margin-top:12px"><h3>หมายเหตุอธิบายผลการดำเนินงาน (จากไฟล์บัญชี)</h3><ul class="note" style="margin:6px 0 0;padding-left:18px">${G.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul></div>` : ''}
-      <p class="note" style="margin-top:8px">${fileYr.length ? `* ปี ${fileYr.map(y => +y + 543).join(', ')} ยังไม่มีใน TRCLOUD จึงใช้ตัวเลขจากไฟล์บัญชี${G ? ' (' + esc(G.source.file) + ')' : ''} เพื่อเทียบเท่านั้น — รวมรายการที่บัญชีปรับนอกระบบ จึงเทียบกับปีที่มาจาก TRCLOUD ได้ไม่สมบูรณ์ · ` : ''}จัดกลุ่มแบบเดียวกับรายงานบัญชี: Income = รายได้ขาย + รายได้อื่น · ค่าซ่อมแซมบำรุงรักษาอยู่ใน SG&A · EBIT = EBITDA − ค่าเสื่อม${L.tax && MS.some(x => L.tax[x]) ? '' : ' · ภาษีเงินได้ยังไม่มีใน TRCLOUD กำไรสุทธิจึงยังไม่หักภาษี'} · ส่วนต่างกับไฟล์บัญชีดูได้ในหน้าสถานะข้อมูล</p></section>`;
+      <p class="note fs-legend" style="margin-top:8px"><span class="fs-up">■ เขียว = เพิ่มขึ้น</span> · <span class="fs-dn">■ แดง = ลดลง</span> · <span class="fs-warn">■ ส้ม = ต้นทุน/ค่าใช้จ่ายเพิ่มขึ้น (COGS, SG&A, ค่าซ่อม)</span></p>
+      <p class="note" style="margin-top:4px">${fileYr.length ? `* ปี ${fileYr.map(y => +y + 543).join(', ')} ยังไม่มีใน TRCLOUD จึงใช้ตัวเลขจากไฟล์บัญชี${G ? ' (' + esc(G.source.file) + ')' : ''} เพื่อเทียบเท่านั้น — รวมรายการที่บัญชีปรับนอกระบบ จึงเทียบกับปีที่มาจาก TRCLOUD ได้ไม่สมบูรณ์ · ` : ''}จัดกลุ่มแบบเดียวกับรายงานบัญชี: Income = รายได้ขาย + รายได้อื่น · ค่าซ่อมแซมบำรุงรักษาอยู่ใน SG&A · EBIT = EBITDA − ค่าเสื่อม${L.tax && MS.some(x => L.tax[x]) ? '' : ' · ภาษีเงินได้ยังไม่มีใน TRCLOUD กำไรสุทธิจึงยังไม่หักภาษี'} · ส่วนต่างกับไฟล์บัญชีดูได้ในหน้าสถานะข้อมูล</p></section>`;
   }
   function pFin() {
     const ms = selMonths(), T = M.pnlSel(S, ms), ag = M.apAging(S.pay, S.meta.asof), apTot = M.sum(S.pay, p => p.amount);
