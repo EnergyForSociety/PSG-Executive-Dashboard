@@ -436,20 +436,67 @@
       <div class="grid g4">${maps.map(([k, a]) => `<button type="button" class="card kpi ${k === 'unlinked' ? 'accent warn' : 'accent'}" ${drill(() => openInv(MAPL[k][0], a))}><span class="lab">${esc(MAPL[k][0])}</span><span class="val">${nf(a.length)} <small>รายการ</small></span><span class="full">PO ${MB(M.sum(a, x => x.po_amt || 0))} · บันทึกบัญชี ${MB(M.sum(a, x => x.booked_amt || 0))} (แสดงแยก)</span><span class="more">ดูรายการ →</span></button>`).join('')}</div>
       <p class="note" style="margin-top:10px">${maps[0][1].length + maps[1][1].length ? '' : 'ยังไม่มีคู่ที่ยืนยันหรือเสนอ — ข้อมูล ClickUp ปัจจุบันไม่มีงานที่ระบุ PO/เอกสาร/เครื่องจักรที่ตรงกับรายการลงทุน 1701xxx จึงยังไม่เสนอคู่ใด ๆ · '}รายการที่ยังไม่เชื่อมยังแสดงครบในตารางรายการลงทุนด้านบน ไม่ถูกซ่อน</p></section>`;
   }
+  /* ---------- กลยุทธ์: ต้นทุนวัตถุดิบ/ผันแปรต่อ kWh (บัญชี 5101000 ตามหมวดใน config/mapping.json) + ประสิทธิภาพการผลิต ---------- */
+  function stratFeed() {
+    const ms = months(), by = {}; S.mat_lines.forEach(x => { by[x.cat] = by[x.cat] || {}; by[x.cat][x.ym] = (by[x.cat][x.ym] || 0) + x.net / 100; });
+    const g = (c, m) => (by[c] && by[c][m]) || 0, kwh = m => (M.prodRow(S, m) || {}).kwh || null, km = ms.filter(kwh);
+    if (!km.length) return '';
+    const FEED = [['wastewater', 'น้ำเสีย', 'var(--bar2)'], ['cake', 'สลัดเค้ก/ขี้เค้ก', 'var(--barded)'], ['transport', 'ค่าขนส่งวัตถุดิบ', 'var(--bar3)']];
+    const feed = m => M.sum(FEED, f => g(f[0], m)), pk = (v, m) => v / kwh(m);
+    const notes = kw => ((S.mgmt && S.mgmt.notes) || []).filter(n => kw.test(n));
+    const last = km[km.length - 1], base = km.slice(0, Math.max(1, km.length - 3));
+    // 1) น้ำเสีย: เดือนล่าสุดเทียบค่าเฉลี่ยช่วงก่อน 3 เดือนล่าสุด
+    const wBase = M.sum(base, m => g('wastewater', m)) / base.length, wLast = g('wastewater', last), wChg = wBase ? (wLast - wBase) / wBase * 100 : null;
+    // 2) ขนส่ง 3 เดือนล่าสุด
+    const t3 = km.slice(-3);
+    // 3) เค้ก: เดือนที่มีรายการ
+    const cakeM = ms.filter(m => g('cake', m));
+    // 4) O&M คงที่
+    const omM = ms.filter(m => g('om_fee', m)), omPk = km.filter(m => g('om_fee', m)).map(m => pk(g('om_fee', m), m));
+    // 5) ต้นทุนวัตถุดิบต่อ kWh เฉลี่ย 3 เดือน: ช่วงแรก vs ล่าสุด
+    const r3 = arr => M.sum(arr, feed) / M.sum(arr, kwh), first3 = km.slice(0, 3), last3 = km.slice(-3);
+    const box = (cls, h, body) => `<div class="insight ${cls}"><h3>${h}</h3><div class="note">${body}</div></div>`;
+    const PR = S.production, PM = PR ? PR.months : [];
+    return `<section class="card"><div class="head"><div><h2>ต้นทุนวัตถุดิบต่อ kWh ขาย</h2><p class="sub">น้ำเสีย + สลัดเค้ก/ขี้เค้ก + ค่าขนส่งวัตถุดิบ (บัญชี 5101000 จัดหมวดจากข้อความ) ÷ kWh ขายตาม BL · เฉพาะเดือนที่มี kWh (${thM(km[0])}–${thM(last)}) · ยอดตามเดือนที่ลงบัญชี ไม่ใช่เดือนที่ใช้วัตถุดิบจริง — ดูแนวโน้ม 3 เดือนขึ้นไป</p></div><span class="tag wait">หมวดยังต้องยืนยัน</span></div>
+      ${chart({ title: 'ต้นทุนวัตถุดิบต่อ kWh', stacked: 1, labels: km.map(thM), bars: FEED.map(([c, l, col]) => ({ name: l, color: col, vals: km.map(m => pk(g(c, m), m) * 100) })),
+        line: { name: 'kWh ขาย', vals: km.map(kwh), fmt: v => nf(v / 1000, 0) + 'k' }, yfmt: v => nf(v / 100, 2),
+        tip: i => { const m = km[i]; return `${thML(m)} · รวม ${nf(pk(feed(m), m), 3)} บาท/kWh · ` + FEED.map(([c, l]) => `${l} ${nf(g(c, m), 0)} บาท`).join(' · ') + ` · kWh ${nf(kwh(m))}`; } })}
+      <div class="grid g3" style="margin-top:12px">
+        ${box(wChg !== null && wChg > 20 ? 'warn' : '', `น้ำเสีย ${thM(last)} ${wChg === null ? '' : (wChg >= 0 ? '+' : '') + nf(wChg, 0) + '% จากค่าเฉลี่ย'}`, `${thM(last)} ${nf(wLast, 0)} บาท (${nf(pk(wLast, last), 2)} บาท/kWh) · เฉลี่ย ${thM(base[0])}–${thM(base[base.length - 1])} ${nf(wBase, 0)} บาท/เดือน${wChg > 20 ? ` · ถ้าระดับนี้ต่อเนื่อง ต้นทุนเพิ่มราว <b>${nf((wLast - wBase) * 12 / 1e6, 2)} ล้านบาท/ปี</b>` : ''}${notes(/น้ำเสีย/).map(n => '<br>หมายเหตุบัญชี: ' + esc(n)).join('')}`)}
+        ${box(g('transport', last) > M.sum(km, m => g('transport', m)) / km.length * 1.5 ? 'warn' : '', 'ค่าขนส่งวัตถุดิบ 3 เดือนล่าสุด', t3.map(m => `${thM(m)} ${nf(g('transport', m), 0)} บาท`).join(' · ') + ` · ${thM(last)} = ${nf(pk(g('transport', last), last), 2)} บาท/kWh · ควรยืนยันว่าเป็นค่าขนส่งชั่วคราว (เช่น ช่วงโรงงานปาล์มหยุด) หรือจะเกิดต่อเนื่อง${notes(/ขนส่ง/).map(n => '<br>หมายเหตุบัญชี: ' + esc(n)).join('')}`)}
+        ${box('', `สลัดเค้ก/ขี้เค้ก มีรายการ ${cakeM.length} เดือน`, cakeM.length ? cakeM.map(m => `${thM(m)} ${nf(g('cake', m), 0)} บาท`).join(' · ') + ' · ลงบัญชีตามใบวางบิล ยอดจึงเป็นก้อนในบางเดือน · ต้องยืนยันว่าเท่ากับ MIXCAKE' : 'ไม่มีรายการ')}
+        ${box('', 'ต้นทุนวัตถุดิบเฉลี่ย 3 เดือน', `${thM(first3[0])}–${thM(first3[first3.length - 1])}: <b>${nf(r3(first3), 3)}</b> บาท/kWh → ${thM(last3[0])}–${thM(last3[last3.length - 1])}: <b>${nf(r3(last3), 3)}</b> บาท/kWh${r3(first3) ? ` (${r3(last3) >= r3(first3) ? '+' : ''}${nf((r3(last3) - r3(first3)) / r3(first3) * 100, 0)}%)` : ''}`)}
+        ${omM.length ? box('', 'ค่าจ้าง O&M เป็นต้นทุนคงที่', `${nf(M.sum(omM, m => g('om_fee', m)) / omM.length, 0)} บาท/เดือน · เทียบ kWh ขายได้ ${nf(Math.min(...omPk), 2)}–${nf(Math.max(...omPk), 2)} บาท/kWh — เดือนที่ผลิตน้อย (เครื่องเสีย/วัตถุดิบน้อย) ต้นทุนต่อหน่วยสูงขึ้นทันที`) : ''}
+        ${box('', 'ค่าธรรมเนียมตามหน่วยขาย', `ค่าดำเนินการ 2% กฟภ. + กกพ. รวม ${nf(M.sum(km, m => g('pea_fee', m) + g('erc_fee', m)) / M.sum(km, kwh), 3)} บาท/kWh · แปรตามหน่วยขาย ไม่ใช่ประเด็นควบคุมต้นทุน`)}
+      </div></section>
+    <section class="card"><div class="head"><div><h2>ประสิทธิภาพการผลิตจากวัตถุดิบ</h2><p class="sub">จากรายงานฝ่ายผลิต (ไม่ใช่ TRCLOUD) · ${PM.length < 3 ? `มีข้อมูล ${PM.length} เดือน — ต้องมีอย่างน้อย 3 เดือนจึงดูแนวโน้มและความคุ้มค่าของการซื้อวัตถุดิบเพิ่มได้` : `${PM.length} เดือน`}</p></div></div>
+      ${PM.length ? `<div class="tbl-wrap"><table><thead><tr><th>เดือน</th><th class="r">kWh ผลิต</th><th class="r">น้ำเสีย (m³)</th><th class="r">POME / Mix Cake (m³)</th><th class="r">เค้ก (ตัน)</th><th class="r">ก๊าซ (Nm³)</th><th class="r">kWh / Nm³</th><th class="r">kWh / m³ น้ำเสีย</th><th class="r">ค่าน้ำเสีย / m³ <span class="note">(บัญชีเดือนเดียวกัน)</span></th></tr></thead><tbody>
+        ${PM.map(x => `<tr><td>${thML(x.pm)}</td><td class="r num">${nf(x.kwh)}</td><td class="r num">${nf(x.ww_total_m3, 0)}</td><td class="r num">${nf(x.pome_m3, 0)} / ${nf(x.mixcake_ww_m3, 0)}</td><td class="r num">${nf(x.cake_ton, 2)}</td><td class="r num">${nf(x.gas, 0)}</td><td class="r num">${x.kwh_per_gas ? nf(x.kwh_per_gas, 2) : 'N/A'}</td><td class="r num">${x.ww_total_m3 ? nf(x.kwh / x.ww_total_m3, 1) : 'N/A'}</td><td class="r num">${g('wastewater', x.pm) && x.ww_total_m3 ? nf(g('wastewater', x.pm) / x.ww_total_m3, 2) + ' บาท' : '<span class="note">รอบัญชีเดือนนี้</span>'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">ยังไม่มีรายงานผลิต</div>'}
+      <p class="note" style="margin-top:8px">เมื่อมีหลายเดือน จะเทียบได้ว่า kWh ที่ได้ต่อน้ำเสีย/เค้กแต่ละหน่วยคุ้มกับราคาวัตถุดิบ + ค่าขนส่งหรือไม่ · ปริมาณ m³/ตันเป็นค่าตามรายงานฝ่ายผลิต ยังไม่ยืนยันกับใบชั่ง/มิเตอร์</p></section>`;
+  }
   function pStrat() {
     const ea = M.estAccuracy(S), ms = months(), L = S.pnl.lines, rev = M.sum(ms, m => L.rev_sales[m]);
     const cat = {}; S.mat_lines.filter(x => ms.indexOf(x.ym) >= 0).forEach(x => { cat[x.cat] = (cat[x.cat] || 0) + x.net; });
+    // ค่าซ่อมต่อ kWh: เฉพาะเดือนที่มี kWh ขายจาก BL (เดือนผลิต = เดือนบัญชี ตามการค้างจ่ายรายเดือน)
+    const rmM = ms.filter(m => L.rm && L.rm[m] && (M.prodRow(S, m) || {}).kwh), rmk = rmM.length ? (() => { const per = rmM.map(m => [m, L.rm[m] / 100 / M.prodRow(S, m).kwh]);
+      return { ms: rmM, v: M.sum(rmM, m => L.rm[m]) / 100 / M.sum(rmM, m => M.prodRow(S, m).kwh), hi: per.reduce((a, b) => b[1] > a[1] ? b : a) }; })() : null;
+    // YoY รายได้รวม: ปีนี้จาก TRCLOUD · ปีก่อนจากไฟล์บัญชี (ถ้ามี) เดือนเดียวกัน
+    const yoy = (() => { const G = S.mgmt; if (!G || !ms.length) return null; const py = String(+ms[0].slice(0, 4) - 1), pms = ms.map(m => py + m.slice(4));
+      if (pms.some(m => !G.pl.income || G.pl.income[m] === undefined)) return null;
+      const a = M.sum(ms, m => (L.rev_sales[m] || 0) + (L.rev_other[m] || 0)), b = M.sum(pms, m => G.pl.income[m]); return b ? { a, b, d: (a - b) / Math.abs(b) * 100, ms, py } : null; })();
     const comp = [['ต้นทุนดำเนินการ (5101000)', M.sum(ms, m => (S.pnl.accounts.find(a => a.acc === '5101000') || { m: {} }).m[m] || 0)], ['ซ่อมบำรุงและอะไหล่', M.sum(S.maint_ledger.filter(x => ms.indexOf(x.ym) >= 0 && x.acc.startsWith('51')), x => x.net)],
       ['ค่าเสื่อมราคา', M.sum(ms, m => L.dep[m])], ['ค่าใช้จ่ายบริหารอื่น', M.sum(ms, m => L.admin[m])], ['ดอกเบี้ยจ่าย', M.sum(ms, m => L.int[m])]];
     return `<div class="grid g4">
       ${kpi({ label: 'สัดส่วนรายได้จากลูกค้ารายใหญ่สุด', val: '100', unit: '%', sub: `ลูกค้ารายเดียว ${esc(S.sales[0] ? S.sales[0].customer : '')} ตามสัญญา ${esc((S.sales.find(s => s.contract) || {}).contract || '')}` })}
       ${kpi({ label: 'ความคลาดเคลื่อนประมาณการรายได้', val: ea ? nf(ea.mape, 1) : null, unit: '%', sub: ea ? `เฉลี่ยค่าสัมบูรณ์ ${ea.n} เดือนผลิต` : '' })}
-      ${kpi({ label: 'Customer Lifetime Value', val: null, na: 'ไม่เหมาะกับ PSG', sub: 'ลูกค้ารายเดียวตามสัญญาซื้อขายไฟฟ้า — ไม่มีนิยาม CLV ที่ใช้ได้' })}
-      ${kpi({ label: 'เทียบปีก่อน (YoY)', val: null, na: 'รอแหล่งข้อมูล', sub: 'Ledger ในระบบเริ่ม ม.ค. 2569' })}
+      ${rmk ? kpi({ label: 'ค่าซ่อมบำรุงต่อ kWh ขาย', val: nf(rmk.v, 2), unit: 'บาท/kWh', sub: `ค่าซ่อมแซมบำรุงรักษา (513x/5308x) ÷ kWh ขายตาม BL · ${thM(rmk.ms[0])}–${thM(rmk.ms[rmk.ms.length - 1])} (${rmk.ms.length} เดือนที่มี kWh) · สูงสุด ${thM(rmk.hi[0])} ${nf(rmk.hi[1], 2)} บาท/kWh` })
+        : kpi({ label: 'ค่าซ่อมบำรุงต่อ kWh ขาย', val: null, na: 'รอแหล่งข้อมูล', sub: 'ยังไม่มีเดือนที่มีทั้งค่าซ่อมและ kWh ขาย' })}
+      ${yoy ? kpi({ label: 'รายได้รวมเทียบปีก่อน (YoY)', val: (yoy.d >= 0 ? '+' : '') + nf(yoy.d, 1), unit: '%', sub: `YTD ${thM(yoy.ms[0])}–${thM(yoy.ms[yoy.ms.length - 1])} · ${nf(yoy.a / 1e8, 2)} เทียบ ${nf(yoy.b / 1e8, 2)} ล้านบาท* · *ปี ${+yoy.py + 543} จากไฟล์บัญชี (TRCLOUD เริ่ม ม.ค. 2569)`, c: yoy.d < 0 ? 'warn' : '' })
+        : kpi({ label: 'เทียบปีก่อน (YoY)', val: null, na: 'รอแหล่งข้อมูล', sub: 'Ledger ในระบบเริ่ม ม.ค. 2569 · นำเข้าไฟล์บัญชีปีก่อนด้วย scripts/import_mgmt_report.py' })}
     </div>
     <section class="card"><div class="head"><div><h2>โครงสร้างต้นทุนเทียบรายได้ขาย</h2><p class="sub">ม.ค.–${thM(ms[ms.length - 1])} · Ledger ผลเบื้องต้น · รายได้ ${MB(rev)}</p></div></div>
-      ${comp.map(([lab, v]) => `<div class="bar-row"><span>${esc(lab)}</span><span class="bar-track"><span class="bar-fill" style="width:${Math.min(100, Math.max(0, v / rev * 100))}%"></span></span><span class="num">${nf(v / rev * 100, 1)}% · ${MB(v)}</span></div>`).join('')}
-      <p class="note" style="margin-top:8px">ซ่อมบำรุงและอะไหล่ = บัญชี 5111/513x · ค่าใช้จ่ายบริหารในแถวนี้ไม่รวมค่าซ่อม 5308 — แต่ละแถวไม่ซ้อนกัน</p></section>`;
+      ${comp.map(([lab, v]) => `<div class="bar-row"><span>${esc(lab)}</span><span class="bar-track"><span class="bar-fill" style="width:${Math.min(100, Math.max(0, v / rev * 100))}%"></span></span><span class="num">${nf(v / rev * 100, 1)}% · ${nf(v / 1e8, 2)} ล้านบาท</span></div>`).join('')}
+      <p class="note" style="margin-top:8px">ซ่อมบำรุงและอะไหล่ = บัญชี 5111/513x · ค่าใช้จ่ายบริหารในแถวนี้ไม่รวมค่าซ่อม 5308 — แต่ละแถวไม่ซ้อนกัน</p></section>${stratFeed()}`;
   }
   function pOps() {
     const subs = [['prod', 'การผลิต'], ['mat', 'วัตถุดิบและต้นทุนผลิต'], ['maint', 'ซ่อมบำรุง']];
@@ -566,7 +613,7 @@
       ['การรับชำระ (วันเงินเข้า)', 'ต้องยืนยัน', 'ใช้วันที่ IV สถานะ Cash แทนวันเงินเข้า'], ['เงินสด / Cash Flow', 'รอแหล่งข้อมูล', 'ต้องมี bank statement หรือแพ็กเกจ Data Warehouse'], ['kWh ผลิตรายวัน (On/Off-Peak/Holiday)', S.production ? 'ต้องยืนยัน' : 'รอแหล่งข้อมูล', S.production ? 'รายงานฝ่ายผลิตตั้งแต่ ' + S.production.months.map(m => thM(m.pm)).join(', ') + ' · ยังไม่ยืนยันกับมิเตอร์/บิล กฟภ.' : 'ต้องมีรายงานผลิตรายวัน'], ['ชั่วโมงเดินเครื่อง / Availability', 'รอแหล่งข้อมูล', 'รายงานผลิตไม่มีชั่วโมงเดิน/หยุดของแต่ละเครื่อง'],
       ['ต้นทุนวัตถุดิบต่อหน่วย / ต่อ kWh', 'รอแหล่งข้อมูล', 'ต้องมี Material Master และปริมาณรับ/ใช้'], ['หมวดต้นทุน 5101000', 'ต้องยืนยัน', 'จัดหมวดจากข้อความ'], ['ใบงานค้าง/อายุงาน/ใบงานตามเครื่อง', 'ใช้ได้แล้ว', 'snapshot จากระบบแจ้งซ่อม'],
       ['MTBF / MTTR / PM Compliance', 'รอแหล่งข้อมูล', 'ต้องมีชั่วโมงเดิน เหตุเสียยืนยัน แผน PM'], ['SLA ซ่อม', 'ต้องยืนยัน', 'ต้องยืนยันกฎเวลาและจุดวัด'], ['ค่าซ่อมต่อใบงาน/เครื่องจักร', 'รอแหล่งข้อมูล', 'ต้องมีตารางเชื่อมใบงาน–PO ที่ยืนยัน'],
-      ['โครงการ: สถานะ/กำหนดส่ง/งานย่อยเสร็จ (ClickUp)', 'ต้องยืนยัน', 'ดึงจาก ClickUp แล้ว · การจัดประเภทโครงการยังเป็นข้อเสนอ รอผู้รับผิดชอบยืนยัน'], ['โครงการ: งบอนุมัติ', 'รอแหล่งข้อมูล', 'ยังไม่มีเอกสารงบลงทุนที่อนุมัติ'], ['โครงการ: ต้นทุนที่เชื่อมโครงการ', 'ต้องยืนยัน', 'มียอดบันทึกสินทรัพย์ 1701xxx แต่ยังไม่มีคู่ mapping ที่ยืนยัน'], ['โครงการ: Physical Progress', 'รอแหล่งข้อมูล', 'ต้องมาจากผู้ควบคุมงาน ไม่ใช้สัดส่วนงานย่อยแทน'], ['Resource Utilization', 'ไม่เหมาะกับ PSG', 'ไม่มีชั่วโมงทำงานจริง และ ClickUp ไม่มี Time Estimate/Time Spent'], ['CRM (Lead/Pipeline/Win Rate)', 'ไม่เหมาะกับ PSG', 'ลูกค้ารายเดียวตามสัญญา VSPP'], ['CLV', 'ไม่เหมาะกับ PSG', 'ไม่มีนิยามที่ใช้ได้'], ['เทียบปีก่อน (YoY)', 'รอแหล่งข้อมูล', 'Ledger เริ่มปี 2569']];
+      ['โครงการ: สถานะ/กำหนดส่ง/งานย่อยเสร็จ (ClickUp)', 'ต้องยืนยัน', 'ดึงจาก ClickUp แล้ว · การจัดประเภทโครงการยังเป็นข้อเสนอ รอผู้รับผิดชอบยืนยัน'], ['โครงการ: งบอนุมัติ', 'รอแหล่งข้อมูล', 'ยังไม่มีเอกสารงบลงทุนที่อนุมัติ'], ['โครงการ: ต้นทุนที่เชื่อมโครงการ', 'ต้องยืนยัน', 'มียอดบันทึกสินทรัพย์ 1701xxx แต่ยังไม่มีคู่ mapping ที่ยืนยัน'], ['โครงการ: Physical Progress', 'รอแหล่งข้อมูล', 'ต้องมาจากผู้ควบคุมงาน ไม่ใช้สัดส่วนงานย่อยแทน'], ['Resource Utilization', 'ไม่เหมาะกับ PSG', 'ไม่มีชั่วโมงทำงานจริง และ ClickUp ไม่มี Time Estimate/Time Spent'], ['CRM (Lead/Pipeline/Win Rate)', 'ไม่เหมาะกับ PSG', 'ลูกค้ารายเดียวตามสัญญา VSPP'], ['CLV', 'ไม่เหมาะกับ PSG', 'ไม่มีนิยามที่ใช้ได้'], [S.mgmt ? 'เทียบปีก่อน (YoY)' : 'เทียบปีก่อน (YoY)', S.mgmt ? 'ต้องยืนยัน' : 'รอแหล่งข้อมูล', S.mgmt ? 'ปี 2569 จาก TRCLOUD · ปี 2568 จากไฟล์บัญชี (รวมรายการปรับนอกระบบ) — เทียบได้ไม่สมบูรณ์จนกว่าจะมีข้อมูล TRCLOUD ครบ 2 ปี' : 'Ledger เริ่มปี 2569'], ['ค่าซ่อมบำรุงต่อ kWh ขาย', 'ใช้ได้แล้ว', 'ค่าซ่อม 513x/5308x ÷ kWh ตาม BL เฉพาะเดือนที่มี kWh']];
     const cls = s => ({ 'ใช้ได้แล้ว': 'fact', 'ต้องยืนยัน': 'wait', 'รอแหล่งข้อมูล': 'none', 'ไม่เหมาะกับ PSG': 'none' }[s]);
     return `<div class="grid g4">
       ${kpi({ label: 'ชุดข้อมูลที่ดึงสำเร็จ', val: nf(ok), unit: `/ ${ds.length}`, sub: 'TRCloud MCP ของ PSG แบบอ่านอย่างเดียว' })}
