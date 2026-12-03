@@ -252,12 +252,12 @@
         if (k === 'gmp') { const a = gmp(A('income'), A('gm')), b = gmp(B('income'), B('gm')); return `<tr class="fs-sub"><td>${l}</td><td class="r num">${a === null ? '–' : nf(a, 2) + '%'}</td><td class="r num">${b === null ? '–' : nf(b, 2) + '%'}</td><td class="r num">${a === null || b === null ? '–' : (a - b >= 0 ? '+' : '') + nf(a - b, 2) + 'pp'}</td>${pctCell(a === null || b === null ? null : a - b, 0).replace('%', 'pp')}</tr>`; }
         const a = A(k), b = B(k); return `<tr${['gm', 'ebitda', 'np'].indexOf(k) >= 0 ? ' class="fs-b"' : ''}><td>${l}</td><td class="r num">${mb(a)}</td><td class="r num">${mb(b)}</td><td class="r num">${a === null || b === null ? '–' : mb(a - b)}</td>${pctCell(ch(a, b), cost)}</tr>`; }).join('')}</tbody></table></div></section>`;
     const card2 = (l, A, B, W, unit, fmt, note) => { const y = ch(A, B), w = ch(A, W), cl = d => d === null ? '' : d >= 0 ? 'fs-up' : 'fs-dn', f = d => d === null ? 'N/A' : (d >= 0 ? '▲ +' : '▼ ') + nf(d, 1) + '%';
-      return `<div class="card accent kpi"><span class="lab">${l} – ${thM(m)}</span><span class="val" role="text" aria-label="${esc(l)}: ${A === null ? 'N/A' : fmt(A)} ${unit}"><span class="v">${A === null ? 'N/A' : fmt(A)}</span> <small>${unit}</small></span><span class="full"><span class="${cl(y)}">${f(y)} YoY</span> · <span class="${cl(w)}">${f(w)} MoM</span>${note ? `<br><span class="note">${note}</span>` : ''}</span></div>`; };
+      return `<div class="card accent kpi"><span class="lab">${l} – ${thM(m)}</span><span class="val" role="text" aria-label="${esc(l)}: ${A === null ? 'N/A' : fmt(A)} ${unit}"><span class="v" ${A === null ? '' : 'data-cu'} aria-hidden="true">${A === null ? 'N/A' : fmt(A)}</span> <small aria-hidden="true">${unit}</small></span><span class="full"><span class="${cl(y)}">${f(y)} YoY</span> · <span class="${cl(w)}">${f(w)} MoM</span>${note ? `<br><span class="note">${note}</span>` : ''}</span></div>`; };
     const KA = kwhOf(m), KB = kwhOf(py), KW = pm ? kwhOf(pm) : { v: null };
     const kwhCard = card2('ปริมาณขาย', KA.v, KB.v, KW.v, 'kWh', x => nf(x, 0), `ตาม BL ใน TRCLOUD${KA.f ? ' · *เดือนนี้ BL ไม่ระบุ kWh ใช้ไฟล์บัญชี' : ''}${KB.v === null ? ` · ไม่มีหน่วยขาย ${thM(py)} ให้เทียบ YoY` : ''}`);
     const salesCard = card2('ยอดขาย', v('sales', m), v('sales', py), pm ? v('sales', pm) : null, 'ล้านบาท', mb, 'รายได้จากการขายไฟฟ้า (ไม่รวมรายได้อื่น)');
     const card = (k, l) => { const a = v(k, m), y = ch(a, v(k, py)), w = ch(a, v(k, pm)), cl = d => d === null ? '' : d >= 0 ? 'fs-up' : 'fs-dn', f = d => d === null ? 'N/A' : (d >= 0 ? '▲ +' : '▼ ') + nf(d, 1) + '%';
-      return `<div class="card accent ${a < 0 ? 'warn' : ''} kpi"><span class="lab">${l} – ${thM(m)}</span><span class="val" role="text" aria-label="${esc(l)}: ${mb(a)} ล้านบาท"><span class="v">${mb(a)}</span> <small>ล้านบาท</small></span><span class="full"><span class="${cl(y)}">${f(y)} YoY</span> · <span class="${cl(w)}">${f(w)} MoM</span></span></div>`; };
+      return `<div class="card accent ${a < 0 ? 'warn' : ''} kpi"><span class="lab">${l} – ${thM(m)}</span><span class="val" role="text" aria-label="${esc(l)}: ${mb(a)} ล้านบาท"><span class="v" data-cu aria-hidden="true">${mb(a)}</span> <small aria-hidden="true">ล้านบาท</small></span><span class="full"><span class="${cl(y)}">${f(y)} YoY</span> · <span class="${cl(w)}">${f(w)} MoM</span></span></div>`; };
     const yA = k => ytd(k, Y), yB = k => ytd(k, PY);
     const ex = [['income', 'รายได้รวม', 0], ['cogs', 'ต้นทุนขาย', 1], ['sga', 'ค่าใช้จ่ายขายและบริหาร', 1], ['ebitda', 'EBITDA', 0], ['rm', 'ค่าซ่อมแซมและบำรุงรักษา', 1], ['np', 'กำไร(ขาดทุน)สุทธิ', 0]].map(([k, l, cost]) => {
       const a = yA(k), b = yB(k), d = ch(a, b), good = d === null ? null : d > 0 && cost ? 'warn' : d >= 0;   // + เขียว / − แดง (CEO กำหนด) · ต้นทุนเพิ่ม = ส้ม
@@ -691,7 +691,7 @@
     main.querySelectorAll('[data-table]').forEach(el => mountTable(el, TB[+el.dataset.table]));
     main.querySelectorAll('[data-tree]').forEach(el => mountTree(el, TR[+el.dataset.tree]));
     const fp = $('#f-ppm'); if (fp) fp.onchange = () => { st.ppm = fp.value; render(false); };
-    const fs = $('#f-fsm'); if (fs) fs.onchange = () => { st.fsm = fs.value; render(false); };
+    const fs = $('#f-fsm'); if (fs) fs.onchange = () => { st.fsm = fs.value; render(true); };
     document.documentElement.classList.toggle('no-anim', anim === false);
     if (anim !== false) countUp(main, GEN);
     $('#foot').innerHTML = `PSG Executive Dashboard · ข้อมูลจาก TRCloud (อ่านอย่างเดียว)${S.projects ? ', ClickUp (อ่านอย่างเดียว)' : ''} และไฟล์ใบงานซ่อม · ข้อมูลภายในสำหรับผู้บริหาร ห้ามเผยแพร่ · สร้าง ${esc(S.meta.built.slice(0, 16).replace('T', ' '))} น.`;

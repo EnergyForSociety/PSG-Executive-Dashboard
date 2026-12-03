@@ -300,3 +300,5 @@ button.card.kpi { text-align: left; font: inherit; color: inherit; cursor: point
 .ytd-t td, .ytd-t th { white-space: nowrap; }
 .ytd-acc th:first-child, .ytd-acc td:first-child { min-width: 90px; }
 .ytd-acc td:nth-child(2) { white-space: nowrap; }
+.grid > :nth-child(5) { animation-delay: .28s; } .grid > :nth-child(6) { animation-delay: .35s; }
+.ytd-t tbody tr { animation: rise .5s cubic-bezier(.2,.7,.2,1) both; }

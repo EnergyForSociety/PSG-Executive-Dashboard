@@ -11,17 +11,23 @@ const mb = x => x < 0 ? `(${(-x / 1e6).toFixed(2)})` : (x / 1e6).toFixed(2);
   p.on('pageerror', e => errs.push(e.message));
   for (const theme of ['psg', 'dark', 'light']) {
     await p.goto(URL); await p.evaluate(t => { localStorage.setItem('psg-theme', t); sessionStorage.clear(); }, theme);
-    await p.goto(URL + '#/fin'); await p.reload(); await p.waitForSelector('.fs-hero'); await p.waitForTimeout(600);
+    await p.goto(URL + '#/fin'); await p.reload(); await p.waitForSelector('.fs-hero'); await p.waitForTimeout(1400);   // รอ count-up จบ
     const cards = await p.$$eval('.fs-hero .kpi .v', a => a.map(x => x.textContent));
     const kw = (S.prod.find(x => x.pm === m) || {}).kwh, sales = L.rev_sales[m] / 100;
     assert.deepStrictEqual(cards, [mb(v('income', m)), mb(v('ebitda', m)), mb(v('np', m)), kw ? kw.toLocaleString('en-US') : 'N/A', mb(sales)], '5 การ์ด (รวมปริมาณขาย/ยอดขาย) ตรง TRCLOUD ' + theme); ok++;
   }
   assert.strictEqual(await p.$$eval('.fs-t', a => a.length), 3, 'มี 3 ตาราง YoY/MoM/YTD'); ok++;
+  // animation: ตัวเลขการ์ดนับขึ้น (count-up) เหมือนหน้าอื่น และการ์ดมี animation เข้า
+  await p.reload(); await p.waitForSelector('.fs-hero .kpi .v'); await p.waitForTimeout(150);
+  const mid = await p.$$eval('.fs-hero .kpi .v', a => a.map(x => x.textContent)); await p.waitForTimeout(1300);
+  const fin = await p.$$eval('.fs-hero .kpi .v', a => a.map(x => x.textContent));
+  assert.ok(mid.some((x, i) => x !== fin[i]), 'ตัวเลขการ์ดต้องนับขึ้น'); assert.strictEqual(await p.$$eval('.fs-hero [data-cu]', a => a.length) >= 5, true);
+  assert.notStrictEqual(await p.$eval('.fs-hero .grid > .card:nth-child(5)', e => getComputedStyle(e).animationName), 'none', 'การ์ดมี animation เข้า'); ok++;
   const ytdNp = MS.filter(x => x <= m).reduce((s, x) => s + v('np', x), 0);
   const t3 = await p.$$eval('.fs-t:nth-of-type(3) tbody tr', a => a.map(r => [...r.cells].map(c => c.textContent)));
   assert.strictEqual(t3.find(r => r[0] === 'Net Income')[1], mb(ytdNp), 'YTD Net Income = ผลรวมรายเดือนจากรายงาน'); ok++;
   const opts = await p.$$eval('#f-fsm option', a => a.map(o => o.value)); assert.strictEqual(opts.length, MS.length, 'เลือกได้ทุกเดือนที่มีรายงาน'); ok++;
-  const m2 = MS[MS.length - 2]; await p.selectOption('#f-fsm', m2); await p.waitForTimeout(300);
+  const m2 = MS[MS.length - 2]; await p.selectOption('#f-fsm', m2); await p.waitForTimeout(1400);
   assert.strictEqual(await p.$eval('.fs-hero .kpi .v', e => e.textContent), mb(v('income', m2)), 'เปลี่ยนเดือนแล้วตัวเลขเปลี่ยน'); ok++;
   const hero = await p.$eval('.fs-hero', e => e.textContent); assert.ok(hero.includes('TRCLOUD'), 'ระบุแหล่งข้อมูล'); ok++;
   if (G) { const py = String(+m2.slice(0, 4) - 1) + m2.slice(4), t1 = await p.$$eval('.fs-t:nth-of-type(1) tbody tr', a => a.map(r => [...r.cells].map(c => c.textContent)));
