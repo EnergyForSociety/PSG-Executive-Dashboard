@@ -37,7 +37,11 @@ def load_month(path):
         wd = datetime.date.fromisoformat(r['date']).weekday()
         d['weekend'] = wd >= 5
         d['no_data'] = d['total_kwh'] is None
-        d['palm_stop'] = 'หยุดผลิต' in d['remark']
+        d['palm_stop'] = 'ปาล์มหยุด' in d['remark'] or d['remark'] == 'หยุดผลิต'
+        d['status'] = (r.get('status') or '').strip()
+        d['plant_stop'] = d['status'] == 'หยุดผลิต'                     # โรงไฟฟ้าหยุดผลิตทั้งวัน (0 kWh เป็นค่าจริง)
+        for k in ('sold_on_kwh', 'sold_off_kwh', 'sold_hol_kwh', 'sold_total_kwh', 'income_thb', 'pome_m3', 'mixcake_m3', 'gas_gen_m3', 'gas_mixcake_m3', 'gen1_hr', 'gen2_hr'):
+            if k in r: d[k] = num(r.get(k))
         d['gen_issue'] = bool(re.search(r'error|ZA|ล้ม|ติด', d['remark'], re.I))
         days.append(d)
     if [d['date'] for d in days] != sorted(d['date'] for d in days): raise SystemExit(pm + ': วันที่ไม่เรียงหรือซ้ำ')
@@ -57,8 +61,11 @@ def build(snap=None, prod_dir=PROD):
         for k, v in rt.items():
             if tot.get(k) != v: raise SystemExit(f'{pm}: ผลรวมรายวัน {k} = {tot.get(k)} ไม่เท่ายอดในรายงาน {v} — ตรวจการถอดตัวเลข')
         if rt: checks.append(('pass', f'{pm}: ผลรวมรายวันเท่ายอดรวมในรายงานทุกช่วงเวลา (รวม {tot["total_kwh"]:,} kWh)'))
-        bad_hol = [d['date'] for d in days if not d['no_data'] and (d['holiday_kwh'] is not None) != d['weekend']]
-        checks.append(('warn' if bad_hol else 'pass', f'{pm}: หน่วย Holiday ตรงกับวันเสาร์–อาทิตย์' if not bad_hol else f'{pm}: หน่วย Holiday ไม่ตรงวันหยุดสุดสัปดาห์ {bad_hol} (อาจเป็นวันหยุดราชการ — ตรวจ)'))
+        run = [d for d in days if not d['no_data'] and d['total_kwh']]          # วันที่หยุดผลิต (0 kWh) ไม่มีหน่วยให้ตรวจช่วงเวลา
+        bad_hol = [d['date'] for d in run if d['weekend'] and d['holiday_kwh'] is None]
+        pub = [d['date'] for d in run if not d['weekend'] and d['holiday_kwh'] is not None]
+        checks.append(('warn' if bad_hol else 'pass', f'{pm}: วันเสาร์–อาทิตย์ที่ผลิตมีหน่วยเป็น Holiday ครบ' if not bad_hol else f'{pm}: วันเสาร์–อาทิตย์ไม่มีหน่วย Holiday {bad_hol} — ตรวจ'))
+        if pub: checks.append(('pass', f'{pm}: วันธรรมดาที่คิดเป็น Holiday (วันหยุดราชการตามรายงาน) {len(pub)} วัน: {", ".join(x[8:] for x in pub)}'))
         nod = [d['date'] for d in days if d['no_data']]
         if nod: checks.append(('warn', f'{pm}: ไม่มีหน่วยผลิต {len(nod)} วัน ({", ".join(nod)}) — ไม่แทนด้วยศูนย์หรือค่าเฉลี่ย'))
         rec = [d for d in days if not d['no_data']]
@@ -76,6 +83,10 @@ def build(snap=None, prod_dir=PROD):
                        'est_rev_per_kwh': meta['est_revenue_baht'] / tot['total_kwh'] if meta.get('est_revenue_baht') and tot['total_kwh'] else None,
                        'pome_m3': mat.get('pome_m3'), 'mixcake_ww_m3': mat.get('mixcake_wastewater_m3'), 'ww_total_m3': mat.get('wastewater_total_m3'), 'cake_ton': mat.get('cake_ton'),
                        'gas': meta.get('gas_total'), 'gas_unit': meta.get('gas_unit'),
+                       'sold_report': (meta.get('sold_totals') or {}).get('total_kwh'), 'sold_report_tou': meta.get('sold_totals'),
+                       'gen1_hr': (meta.get('gen_hours') or {}).get('gen1'), 'gen2_hr': (meta.get('gen_hours') or {}).get('gen2'),
+                       'plant_stop_days': meta.get('plant_stop_days', sum(1 for d in days if d.get('plant_stop'))),
+                       'target_revenue': int(round(meta['target_revenue_baht'] * 100)) if meta.get('target_revenue_baht') else None, 'tariff': meta.get('tariff'),
                        'kwh_per_gas': tot['total_kwh'] / meta['gas_total'] if meta.get('gas_total') else None, 'tou': meta.get('tou_windows')})
         if mat.get('pome_m3') is not None and mat.get('mixcake_wastewater_m3') is not None and mat.get('wastewater_total_m3') is not None:
             ok = abs(mat['pome_m3'] + mat['mixcake_wastewater_m3'] - mat['wastewater_total_m3']) < 0.01
@@ -100,6 +111,12 @@ def build(snap=None, prod_dir=PROD):
         for m in months:
             m['kwh_sold_bl'] = sold.get(m['pm'])
             if m['kwh_sold_bl'] is None: checks.append(('warn', f'{m["pm"]}: ยังไม่มี kWh ขายตาม BL ของเดือนนี้ → ยังเทียบหน่วยผลิตกับหน่วยขายไม่ได้'))
+            elif m.get('sold_report'):
+                dlt = (m['sold_report'] - m['kwh_sold_bl']) / m['kwh_sold_bl'] * 100
+                checks.append(('pass' if abs(dlt) <= 0.5 else 'warn', f'{m["pm"]}: หน่วยขายตามรายงานผลิต {m["sold_report"]:,.0f} เทียบ BL {m["kwh_sold_bl"]:,} kWh ({dlt:+.2f}%)'))
+        tf = [(m['pm'], (m.get('tariff') or {}).get('ft')) for m in months if (m.get('tariff') or {}).get('ft') is not None]
+        for (a1, f1), (a2, f2) in zip(tf, tf[1:]):
+            if f1 != f2: checks.append(('warn', f'ค่า Ft ในรายงานผลิตเปลี่ยนจาก {f1} ({a1}) เป็น {f2} ({a2}) — มีผลต่อรายได้ประมาณการ ควรยืนยันกับประกาศ กกพ.'))
     return {'meta': {'source': 'รายงานฝ่ายผลิต (OM) — ถอดจากภาพ/ไฟล์ที่ส่ง', 'status': 'ตามรายงานฝ่ายผลิต — ยังไม่ยืนยันกับมิเตอร์/บิล กฟภ.',
                      'built': datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=7))).isoformat(timespec='seconds')},
             'months': months, 'daily': daily, 'biogas': bio, 'checks': [{'level': a, 'msg': b} for a, b in checks]}

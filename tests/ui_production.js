@@ -20,18 +20,29 @@ const S = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'snapsho
   const csv = fs.readFileSync(await dl.path(), 'utf8').trim().split(/\r\n/); assert.strictEqual(csv.length - 1, Mo.days); ok++;
   await p.click('.seg2 button:has-text("ซ่อมบำรุง")'); await p.waitForTimeout(200);
   const chips2 = await p.$$eval('#status .chip', a => a.map(x => x.textContent)); assert.ok(!chips2.some(c => c.startsWith('ข้อมูลผลิต')), 'ป้ายผลิตเฉพาะแท็บการผลิต'); ok++;
-  // ตัวเลือกเดือน: ใช้ fixture ทดสอบในหน่วยความจำ (เดือนจำลองก่อนหน้า) — ไม่บันทึกลง snapshot จริง
-  const F = JSON.parse(JSON.stringify(S)), pm0 = '2026-10', m0 = Object.assign({}, Mo, { pm: pm0, kwh: 800000 });
-  F.production.months = [m0].concat(F.production.months);
-  F.production.daily = F.production.daily.filter(d => d.pm === Mo.pm).map(d => Object.assign({}, d, { pm: pm0, date: pm0 + d.date.slice(7) })).filter(d => d.date.slice(8) <= '31').slice(0, 31).concat(F.production.daily);
+  // ตัวเลือกเดือน (ข้อมูลจริง ≥ 9 เดือน → dropdown): ครบทุกเดือน ค่าเริ่มต้นเดือนล่าสุด เปลี่ยนแล้ว KPI เปลี่ยนตาม
+  const PMs = S.production.months.map(m => m.pm).sort();
+  await p.click('.seg2 button:has-text("การผลิต")'); await p.waitForTimeout(600);
+  if (PMs.length > 8) {
+    const opts = await p.$$eval('#f-ppm option', a => a.map(o => [o.value, o.selected]));
+    assert.strictEqual(opts.length, PMs.length, 'ทุกเดือนที่มีรายงาน'); assert.deepStrictEqual(opts[0], [PMs[PMs.length - 1], true], 'ค่าเริ่มต้นคือเดือนล่าสุด'); ok++;
+    const m1 = S.production.months.find(m => m.pm === PMs[0]); await p.selectOption('#f-ppm', m1.pm); await p.waitForTimeout(400);
+    const k1 = await p.$$eval('.kpi', a => a.map(x => [x.querySelector('.lab').textContent, x.querySelector('.val').getAttribute('aria-label')]).find(v => v[0].startsWith('kWh ผลิต')));
+    assert.ok(k1[1].includes(m1.kwh.toLocaleString('en-US')), 'เปลี่ยนเดือนแล้ว KPI เปลี่ยนตาม'); ok++;
+    // ภาพรวมรายเดือน: ครบทุกเดือน และผลิต ≥ ขาย
+    const rows = await p.$$eval('section.card', a => { const s = a.find(x => x.textContent.includes('ภาพรวมการผลิตรายเดือน')); return s ? [...s.querySelectorAll('tbody tr')].length : -1; });
+    assert.strictEqual(rows, Math.min(12, PMs.length), 'ตารางภาพรวมรายเดือน'); ok++;
+  }
+  // โหมดปุ่ม (≤ 8 เดือน): fixture ในหน่วยความจำ 2 เดือนล่าสุด — ไม่บันทึกลง snapshot จริง
+  const F = JSON.parse(JSON.stringify(S)), keep = PMs.slice(-2); F.production.months = F.production.months.filter(m => keep.includes(m.pm)); F.production.daily = F.production.daily.filter(d => keep.includes(d.pm));
   await p.route('**/data/snapshot.json', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify(F) }));
-  await p.click('.seg2 button:has-text("การผลิต")'); await p.reload(); await p.waitForSelector('[data-table] table'); await p.waitForTimeout(500);
+  await p.reload(); await p.waitForSelector('[data-table] table'); await p.waitForTimeout(500);
   const tabs = await p.$$eval('.seg2[aria-label="เลือกเดือนข้อมูลผลิต"] button', a => a.map(x => [x.textContent, x.getAttribute('aria-selected')]));
   assert.strictEqual(tabs.length, 2, 'แสดงเดือนตามข้อมูลที่มี'); assert.strictEqual(tabs[1][1], 'true', 'ค่าเริ่มต้นคือเดือนล่าสุด'); ok++;
   const sub = await p.$eval('.kpi .full', e => e.textContent); assert.ok(/จาก/.test(sub), 'เทียบเดือนก่อนหน้า'); ok++;
   await p.click('.seg2[aria-label="เลือกเดือนข้อมูลผลิต"] button >> nth=0'); await p.waitForTimeout(300);
   const kw2 = await p.$$eval('.kpi', a => a.map(x => [x.querySelector('.lab').textContent, x.querySelector('.val').getAttribute('aria-label')]).find(v => v[0].startsWith('kWh ผลิต')));
-  assert.ok(kw2[1].includes('800,000'), 'เปลี่ยนเดือนแล้ว KPI เปลี่ยนตาม'); ok++;
+  assert.ok(kw2[1].includes(F.production.months.find(m => m.pm === keep[0]).kwh.toLocaleString('en-US')), 'เปลี่ยนเดือนแล้ว KPI เปลี่ยนตาม'); ok++;
   await p.unroute('**/data/snapshot.json');
   assert.deepStrictEqual(errs, []); console.log('UI การผลิต ผ่าน', ok, 'ข้อ'); await b.close();
 })().catch(e => { console.error('ไม่ผ่าน:', e.message); process.exit(1); });

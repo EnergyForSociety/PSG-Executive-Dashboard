@@ -1,5 +1,5 @@
 """ทดสอบข้อมูลผลิต (รายงานฝ่ายผลิต) — รัน: python3 -m unittest tests/test_production.py"""
-import os, sys, json, shutil, tempfile, unittest
+import glob, sys, os, sys, json, shutil, tempfile, unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'scripts'))
 import build_production as BP
@@ -44,8 +44,23 @@ class T(unittest.TestCase):
 
     @unittest.skipUnless(os.path.exists(os.path.join(ROOT, 'intake', 'production', 'psg_kwh_2026-11.csv')), 'ไม่มีข้อมูลจริง')
     def test_real_november(self):
-        m = BP.build(None)['months'][0]
+        P = BP.build(None); m = next(x for x in P['months'] if x['pm'] == '2026-11')
         self.assertEqual((m['kwh'], m['on'], m['off'], m['hol'], m['target']), (869003, 459169, 223533, 186301, 899000))
-        self.assertEqual(m['no_data_days'], ['2026-11-29'])
+        # ไฟล์รายงานผลิต (Excel) ระบุ 29 พ.ย. = หยุดผลิต (0 kWh จริง) ไม่ใช่ไม่มีข้อมูล
+        self.assertEqual(m['no_data_days'], []); d29 = next(d for d in P['daily'] if d['date'] == '2026-11-29')
+        self.assertEqual((d29['total_kwh'], d29['plant_stop']), (0, True))
+
+    @unittest.skipUnless(glob.glob(os.path.join(ROOT, 'om', 'PSG_production_*.xlsx')), 'ไม่มีไฟล์รายงานผลิต')
+    def test_import_xlsx(self):
+        import subprocess, tempfile, csv
+        xl = sorted(glob.glob(os.path.join(ROOT, 'om', 'PSG_production_*.xlsx')))[-1]
+        with tempfile.TemporaryDirectory() as td:
+            out = subprocess.run([sys.executable, os.path.join(ROOT, 'scripts', 'import_production_xlsx.py'), xl, '--out', td], capture_output=True, text=True, check=True).stdout
+            self.assertIn('เดือนยังไม่จบ', out)                       # เดือนปัจจุบันที่ยังไม่ครบไม่ถูกนำเข้าโดยค่าเริ่มต้น
+            P = BP.build(None, prod_dir=td)
+            for m in P['months']:                                     # ผลรวมรายวัน = แถว Total (build หยุดถ้าไม่เท่า) และขายไม่เกินผลิต
+                self.assertLessEqual(m['sold_report'], m['kwh'])
+                self.assertEqual(sum(d['total_kwh'] or 0 for d in P['daily'] if d['pm'] == m['pm']), m['kwh'])
+            self.assertTrue(all(d['plant_stop'] for d in P['daily'] if d['total_kwh'] == 0 and d['status'] == 'หยุดผลิต'))
 
 if __name__ == '__main__': unittest.main()

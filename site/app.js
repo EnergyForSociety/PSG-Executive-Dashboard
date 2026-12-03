@@ -537,6 +537,29 @@
     const nav = `<div class="seg2" role="tablist">${subs.map(([k, l]) => `<button type="button" role="tab" aria-selected="${st.sub === k}" ${drill(() => { st.sub = k; render(true); })}>${l}</button>`).join('')}</div>`;
     return nav + (st.sub === 'mat' ? opsMat() : st.sub === 'maint' ? opsMaint() : opsProd());
   }
+  /* ---------- ภาพรวมผลิตรายเดือน (รายงานฝ่ายผลิต) — ทุกเดือนที่มีรายงาน ---------- */
+  function prodMonthly() {
+    const PR = S.production; if (!PR || PR.months.length < 2) return '';
+    const MS = PR.months.slice().sort((a, b) => a.pm < b.pm ? -1 : 1), hr = m => m.days * 24;
+    const rows = MS.map(m => ({ pm: m.pm, kwh: m.kwh, sold: m.sold_report, bl: m.kwh_sold_bl, own: m.sold_report != null ? (m.kwh - m.sold_report) / m.kwh * 100 : null,
+      g1: m.gen1_hr, g2: m.gen2_hr, g1p: m.gen1_hr != null ? m.gen1_hr / hr(m) * 100 : null, g2p: m.gen2_hr != null ? m.gen2_hr / hr(m) * 100 : null, stop: m.plant_stop_days,
+      pome: m.pome_m3, mix: m.mixcake_ww_m3, gas: m.gas, kpg: m.kwh_per_gas, rev: m.est_revenue != null ? m.est_revenue / 100 : null }));
+    const f0 = x => x == null ? '–' : nf(x, 0), f1 = x => x == null ? '–' : nf(x, 1), tot = k => M.sum(rows, r => r[k] || 0);
+    const best = rows.reduce((a, b) => b.kwh > a.kwh ? b : a), worst = rows.reduce((a, b) => b.kwh < a.kwh ? b : a);
+    const kk = rows.filter(r => r.kpg), kpgA = M.sum(kk, r => r.kwh) / M.sum(kk, r => r.gas);
+    return `<section class="card"><div class="head"><div><h2>ภาพรวมการผลิตรายเดือน ${thM(MS[0].pm)}–${thM(MS[MS.length - 1].pm)}</h2><p class="sub">ตามรายงานฝ่ายผลิต (ยังไม่ยืนยันกับมิเตอร์ กฟภ.) · หน่วยขายตามรายงานเทียบกับ BL ใน TRCLOUD · ชั่วโมงเครื่องคิดเป็น % ของชั่วโมงทั้งเดือน (ไม่ใช่ Availability ที่รับรอง)</p></div></div>
+      <div class="grid g3" style="margin-bottom:12px">
+        <div class="insight"><h3>ผลิตสูงสุด ${thM(best.pm)} · ต่ำสุด ${thM(worst.pm)}</h3><div class="note">${f0(best.kwh)} kWh เทียบ ${f0(worst.kwh)} kWh · เฉลี่ย ${f0(tot('kwh') / rows.length)} kWh/เดือน</div></div>
+        <div class="insight"><h3>ใช้ภายใน/สูญเสียเฉลี่ย ${f1(M.sum(rows.filter(r => r.sold != null), r => r.kwh - r.sold) / M.sum(rows.filter(r => r.sold != null), r => r.kwh) * 100)}%</h3><div class="note">ผลิต − ขายตามรายงาน · หน่วยขายตามรายงานต่างจาก BL ไม่เกิน ${nf(Math.max(...rows.filter(r => r.sold != null && r.bl).map(r => Math.abs(r.sold - r.bl) / r.bl * 100)), 2)}% ทุกเดือนที่มี BL</div></div>
+        <div class="insight"><h3>หน่วยผลิตต่อก๊าซเฉลี่ย ${nf(kpgA, 2)} kWh/m³</h3><div class="note">ต่ำสุด ${thM(kk.reduce((a, b) => b.kpg < a.kpg ? b : a).pm)} ${nf(Math.min(...kk.map(r => r.kpg)), 2)} · สูงสุด ${thM(kk.reduce((a, b) => b.kpg > a.kpg ? b : a).pm)} ${nf(Math.max(...kk.map(r => r.kpg)), 2)} kWh/m³</div></div>
+      </div>
+      ${slot({ cols: [{ k: 'pm', label: 'เดือน', fmt: r => thML(r.pm), sortv: r => r.pm }, { k: 'kwh', label: 'ผลิต kWh', r: 1, fmt: r => f0(r.kwh) }, { k: 'sold', label: 'ขาย kWh (รายงาน)', r: 1, fmt: r => f0(r.sold) }, { k: 'bl', label: 'ขาย kWh (BL)', r: 1, fmt: r => r.bl ? f0(r.bl) : NA() },
+          { k: 'own', label: 'ใช้ภายใน %', r: 1, fmt: r => f1(r.own) }, { k: 'g1', label: 'Gen 1 ชม. (%)', r: 1, fmt: r => r.g1 == null ? '–' : `${f0(r.g1)} <span class="note">(${f0(r.g1p)}%)</span>`, csv: r => r.g1 }, { k: 'g2', label: 'Gen 2 ชม. (%)', r: 1, fmt: r => r.g2 == null ? '–' : `${f0(r.g2)} <span class="note">(${f0(r.g2p)}%)</span>`, csv: r => r.g2 },
+          { k: 'stop', label: 'วันหยุดผลิต', r: 1, fmt: r => r.stop ? `<span class="fs-dn">${r.stop}</span>` : '0' }, { k: 'pome', label: 'POME m³', r: 1, fmt: r => f0(r.pome) }, { k: 'mix', label: 'Mix cake m³', r: 1, fmt: r => f0(r.mix) },
+          { k: 'gas', label: 'ก๊าซ m³', r: 1, fmt: r => f0(r.gas) }, { k: 'kpg', label: 'kWh/m³ ก๊าซ', r: 1, fmt: r => r.kpg ? nf(r.kpg, 2) : '–' }, { k: 'rev', label: 'รายได้ประมาณการ (ฝ่ายผลิต)', r: 1, fmt: r => r.rev == null ? '–' : nf(r.rev, 0), csv: r => r.rev }],
+        rows, sort: 'pm', dir: 1, size: 12, minw: 1500, file: 'PSG_production_monthly' })}
+      <p class="note" style="margin-top:8px">รายได้ประมาณการของฝ่ายผลิต = หน่วยขาย × อัตราค่าไฟในรายงาน (ยังไม่หักหน่วยที่ขายเกิน) ไม่ใช่รายได้บัญชี · ค่า Ft ในรายงาน: ${[...new Set(MS.map(m => (m.tariff || {}).ft).filter(x => x != null))].map(x => nf(x, 4)).join(' → ')} บาท/kWh</p></section>`;
+  }
   function opsProd() {
     const P = S.prod.filter(p => p.pm >= '2026-01'), PR = S.production, PMs = PR ? PR.months.map(m => m.pm).sort() : [];
     const Mo = PR && PMs.length ? PR.months.find(m => m.pm === st.ppm) || PR.months.find(m => m.pm === PMs[PMs.length - 1]) : null;
@@ -553,7 +576,7 @@
         tip: i => `${thML(ms[i])} · ผลิต ${prd(ms[i]) === null ? 'N/A' : nf(prd(ms[i])) + ' kWh'} · ขาย ${sl(ms[i]) === null ? 'N/A' : nf(sl(ms[i])) + ' kWh'}` }); })()}</section>`;
     if (!Mo) return `<div class="grid g3">${kpi({ label: 'kWh ผลิต (Generation)', val: null, na: 'รอแหล่งข้อมูล', sub: 'ยังไม่มีรายงานผลิตจากฝ่ายผลิต' })}${sold}</div>${soldChart}`;
     const D = PR.daily.filter(d => d.pm === Mo.pm), rec = D.filter(d => !d.no_data);
-    const dd = d => +d.date.slice(8);
+    const dd = d => +d.date.slice(8), stopD = D.filter(d => d.plant_stop), gu = (Mo.gas_unit || '').startsWith('m3') ? 'm³' : 'Nm³';
     const g2 = D.filter(d => /G\.?2|Gen\.?2/i.test(d.remark)), ps = D.filter(d => d.palm_stop);
     const BM = PR.biogas.filter(b => b.date.slice(0, 7) === Mo.pm), B1 = BM.slice(-1)[0];
     const dPrev = Mprev ? (Mo.kwh - Mprev.kwh) / Mprev.kwh * 100 : null;
@@ -574,7 +597,7 @@
       <div class="grid g3" style="margin-top:12px">
         <div class="insight ${ps.length ? '' : ''}"><h3>โรงงานปาล์มหยุดผลิต ${ps.length} วัน</h3><div class="note">${ps.map(d => dd(d)).join(', ')} ${thM(Mo.pm)} · ตามหมายเหตุฝ่ายผลิต</div></div>
         <div class="insight ${g2.length ? 'warn' : ''}"><h3>เครื่องยนต์ G.2 มีหมายเหตุ ${g2.length} วัน</h3><div class="note">ZA error code / แคทแก้ไข · วันที่ ${g2.map(d => dd(d)).join(', ')}</div></div>
-        <div class="insight ${Mo.no_data_days.length ? 'warn' : ''}"><h3>${Mo.no_data_days.length ? 'ไม่มีหน่วยผลิต ' + Mo.no_data_days.length + ' วัน' : 'มีข้อมูลครบทุกวัน'}</h3><div class="note">${Mo.no_data_days.length ? Mo.no_data_days.map(thD).join(', ') + ' — ไม่แทนด้วยศูนย์หรือค่าเฉลี่ย ต้องสอบถามฝ่ายผลิต' : ''}</div></div>
+        <div class="insight ${Mo.no_data_days.length || stopD.length ? 'warn' : ''}"><h3>${Mo.no_data_days.length ? 'ไม่มีหน่วยผลิต ' + Mo.no_data_days.length + ' วัน' : stopD.length ? 'โรงไฟฟ้าหยุดผลิต ' + stopD.length + ' วัน' : 'มีข้อมูลครบทุกวัน'}</h3><div class="note">${Mo.no_data_days.length ? Mo.no_data_days.map(thD).join(', ') + ' — ไม่แทนด้วยศูนย์หรือค่าเฉลี่ย ต้องสอบถามฝ่ายผลิต' : ''}${stopD.length ? (Mo.no_data_days.length ? '<br>' : '') + 'หยุดผลิต (0 kWh ตามรายงาน): ' + stopD.map(d => dd(d)).join(', ') + ' ' + thM(Mo.pm) : ''}</div></div>
       </div></section>
     <div class="grid g2">
       <section class="card"><h2>เทียบเป้าแยกช่วงเวลา</h2><p class="sub">${esc(Mo.target_status || '')}</p>
@@ -586,16 +609,19 @@
           <div class="row"><span>น้ำเสีย POME</span><b>${nf(Mo.pome_m3, 0)} m³</b></div>
           <div class="row"><span>น้ำเสีย Mix Cake</span><b>${nf(Mo.mixcake_ww_m3, 0)} m³</b></div>
           <div class="row"><span>น้ำเสียทั้งหมด</span><b>${nf(Mo.ww_total_m3, 0)} m³</b></div>
-          <div class="row"><span>Cake</span><b>${nf(Mo.cake_ton, 2)} ตัน</b></div>
-          <div class="row"><span>ก๊าซชีวภาพทั้งหมด</span><b>${nf(Mo.gas, 0)} Nm³</b></div>
-          <div class="row"><span>หน่วยผลิตต่อก๊าซ <span class="note">(ตามรายงาน ไม่ใช่ค่าประสิทธิภาพที่รับรอง)</span></span><b>${Mo.kwh_per_gas ? nf(Mo.kwh_per_gas, 2) + ' kWh/Nm³' : 'N/A'}</b></div>
+          ${Mo.cake_ton != null ? `<div class="row"><span>Cake</span><b>${nf(Mo.cake_ton, 2)} ตัน</b></div>` : ''}
+          <div class="row"><span>ก๊าซเข้าเครื่องยนต์</span><b>${nf(Mo.gas, 0)} ${gu}</b></div>
+          <div class="row"><span>หน่วยผลิตต่อก๊าซ <span class="note">(ตามรายงาน ไม่ใช่ค่าประสิทธิภาพที่รับรอง)</span></span><b>${Mo.kwh_per_gas ? nf(Mo.kwh_per_gas, 2) + ' kWh/' + gu : 'N/A'}</b></div>
+          ${Mo.sold_report != null ? `<div class="row"><span>หน่วยขายตามรายงานผลิต${blMo ? ` <span class="note">(BL ${nf(blMo.kwh)} kWh · ต่าง ${nf((Mo.sold_report - blMo.kwh) / blMo.kwh * 100, 2)}%)</span>` : ' <span class="note">(ยังไม่มี BL เดือนนี้)</span>'}</span><b>${nf(Mo.sold_report, 0)} kWh</b></div>
+          <div class="row"><span>ใช้ภายใน/สูญเสีย <span class="note">(ผลิต − ขาย ตามรายงาน)</span></span><b>${nf(Mo.kwh - Mo.sold_report, 0)} kWh · ${nf((Mo.kwh - Mo.sold_report) / Mo.kwh * 100, 1)}%</b></div>` : ''}
+          ${Mo.gen1_hr != null ? `<div class="row"><span>ชั่วโมงเดินเครื่อง Gen 1 / Gen 2 <span class="note">(จาก ${Mo.days * 24} ชม. ในเดือน)</span></span><b>${nf(Mo.gen1_hr, 0)} / ${nf(Mo.gen2_hr, 0)} ชม.</b></div>` : ''}
           ${Mo.est_revenue != null ? `<div class="row"><span>ประมาณการรายได้ของฝ่ายผลิต <span class="note">(ไม่ใช่รายได้บัญชี · ${blMo ? 'BL ' + thM(Mo.pm) + ' ' + nf(blMo.kwh) + ' kWh' : 'BL ' + thM(Mo.pm) + ' ยังไม่ออก'})</span></span><b>${B(Mo.est_revenue)} บาท <span class="note">≈ ${nf(Mo.est_rev_per_kwh, 3)} บาท/kWh</span></b></div>` : ''}
         </div>
         ${B1 ? `<p class="note" style="margin-top:10px"><b>รายงานก๊าซรายวัน ${thD(B1.date)}</b> (มี ${BM.length} วันในเดือนนี้ · แสดงวันล่าสุด): เครื่อง 1 ${nf(B1.gen1_kwh)} · เครื่อง 2 ${nf(B1.gen2_kwh)} · รวม ${nf(B1.total_gen_kwh)} kWh · ใช้ภายใน ${nf(B1.use_kwh)} kWh (${nf(B1.use_kwh / B1.total_gen_kwh * 100, 1)}%) · ก๊าซเข้าเครื่อง ${nf(B1.biogas_engine_nm3)} Nm³ · น้ำเสียเข้า ${nf(B1.total_ww_in_m3)} m³</p>` : ''}</section>
     </div>
     <section class="card"><div class="head"><div><h2>ตารางหน่วยผลิตรายวัน</h2><p class="sub">ค่าตามรายงานฝ่ายผลิต · ยอดรวมรายวันตรวจแล้วว่าเท่ายอดรวมในรายงาน</p></div></div>
       ${slot({ cols: dcols, rows: D, sort: 'date', dir: 1, size: 31, file: 'PSG_kwh_daily_' + Mo.pm, minw: 900, filters: [{ k: 'kind', label: 'หมายเหตุ', get: r => r.no_data ? 'ไม่มีข้อมูล' : r.gen_issue ? 'มีหมายเหตุเครื่องยนต์' : r.palm_stop ? 'โรงงานปาล์มหยุดผลิต' : 'ปกติ' }] })}</section>
-    ${soldChart}`;
+    ${soldChart}${prodMonthly()}`;
   }
   function opsMat() {
     const ms = months(), cats = S.mat_cats, by = {};
