@@ -13,7 +13,8 @@ const mb = x => x < 0 ? `(${(-x / 1e6).toFixed(2)})` : (x / 1e6).toFixed(2);
     await p.goto(URL); await p.evaluate(t => { localStorage.setItem('psg-theme', t); sessionStorage.clear(); }, theme);
     await p.goto(URL + '#/fin'); await p.reload(); await p.waitForSelector('.fs-hero'); await p.waitForTimeout(600);
     const cards = await p.$$eval('.fs-hero .kpi .v', a => a.map(x => x.textContent));
-    assert.deepStrictEqual(cards, [mb(v('income', m)), mb(v('ebitda', m)), mb(v('np', m))], 'การ์ดตรงรายงานบัญชี ' + theme); ok++;
+    const kw = (S.prod.find(x => x.pm === m) || {}).kwh, sales = L.rev_sales[m] / 100;
+    assert.deepStrictEqual(cards, [mb(v('income', m)), mb(v('ebitda', m)), mb(v('np', m)), kw ? kw.toLocaleString('en-US') : 'N/A', mb(sales)], '5 การ์ด (รวมปริมาณขาย/ยอดขาย) ตรง TRCLOUD ' + theme); ok++;
   }
   assert.strictEqual(await p.$$eval('.fs-t', a => a.length), 3, 'มี 3 ตาราง YoY/MoM/YTD'); ok++;
   const ytdNp = MS.filter(x => x <= m).reduce((s, x) => s + v('np', x), 0);
@@ -36,9 +37,18 @@ const mb = x => x < 0 ? `(${(-x / 1e6).toFixed(2)})` : (x / 1e6).toFixed(2);
   for (const [lab, t, c] of pills) { const cost = /ต้นทุน|ค่าใช้จ่าย|ค่าซ่อม/.test(lab);
     if (/\+/.test(t)) assert.ok(cost ? /warn/.test(c) : /ok/.test(c), lab + ' ' + t); else if (/\d/.test(t)) assert.ok(/bad/.test(c), lab + ' ' + t); }
   ok++;
+  // แท็บ YTD งวดบัญชี: คอลัมน์ทุกเดือน ม.ค. → เดือนล่าสุด + YTD
+  await p.goto(URL + '#/fin'); await p.waitForTimeout(300); await p.click('#ptabs [role=tab]:has-text("YTD งวดบัญชี")'); await p.waitForTimeout(500);
+  const Y = MS[MS.length - 1].slice(0, 4), YM = MS.filter(x => x.startsWith(Y));
+  const hd = await p.$$eval('.ytd-t:not(.ytd-acc) thead th', a => a.map(x => x.textContent)); assert.strictEqual(hd.length, YM.length + 2, 'คอลัมน์ทุกเดือน + YTD'); assert.strictEqual(hd[hd.length - 1], 'YTD');
+  const incRow = await p.$$eval('.ytd-t:not(.ytd-acc) tbody tr', a => a.map(r => [...r.cells].map(c => c.textContent)).find(r => r[0].startsWith('Income')));
+  const incY = YM.reduce((t, x) => t + L.rev_sales[x] + L.rev_other[x], 0) / 100; assert.strictEqual(incRow[incRow.length - 1], Math.round(incY).toLocaleString('en-US'), 'Income YTD = ผลรวมรายเดือน'); ok++;
+  const ah = await p.$$eval('.ytd-acc thead th', a => a.map(x => x.textContent.replace(/[▲▼]/g, '').trim())); assert.ok(YM.every((x, i) => ah[2 + i]) && ah.includes('YTD'), 'ตารางบัญชีมีคอลัมน์รายเดือน');
+  assert.ok(await p.$eval('.filterbar', e => e.hidden), 'แท็บ YTD ไม่ใช้ตัวเลือกงวด'); ok++;
+  await p.click('#ptabs [role=tab]:has-text("Financial Summary")'); await p.waitForTimeout(300);
   // แท็บ Financial Summary / Management P&L
   const tabs = await p.$$eval('#ptabs [role=tab]', a => a.map(x => [x.textContent, x.getAttribute('aria-selected')]));
-  assert.deepStrictEqual(tabs, [['Financial Summary', 'true'], ['Management P&L', 'false']], 'มี 2 แท็บ ค่าเริ่มต้นเป็น Summary');
+  assert.deepStrictEqual(tabs, [['Financial Summary', 'true'], ['Management P&L', 'false'], ['YTD งวดบัญชี', 'false']], 'มี 3 แท็บ');
   assert.ok(await p.$eval('.filterbar', e => e.hidden), 'แท็บ Summary ไม่แสดงตัวเลือกงวดบัญชี (มีตัวเลือกเดือนของตัวเอง)'); ok++;
   await p.click('#ptabs [role=tab]:has-text("Management P&L")'); await p.waitForTimeout(400);
   assert.strictEqual(await p.$$eval('.fs-hero', a => a.length), 0); assert.ok(!(await p.$eval('.filterbar', e => e.hidden)), 'แท็บ P&L มีตัวเลือกงวดบัญชี');

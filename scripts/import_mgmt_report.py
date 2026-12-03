@@ -20,7 +20,7 @@ LINES = {'Sales': 'sales', 'Other Income': 'other', 'Total Income': 'income', 'C
          'Selling Expenses': 'sell', 'Salary and Employee Benefits': 'salary', 'Rental': 'rental', 'Repair and Maintenance': 'rm',
          'Utilities': 'util', 'Professional Fee': 'prof', 'Insurance': 'ins', 'Taxes and Dues': 'taxdues', 'Others': 'others',
          'Selling and Admin Exp.': 'sga', 'EBITDA': 'ebitda', 'Provision for Expenses': 'prov', 'Depreciation': 'dep', 'EBIT': 'ebit',
-         'Interest Expenses': 'int', 'EBT': 'ebt', 'Corporate Tax': 'tax', 'Net Income': 'np'}
+         'Interest Expenses': 'int', 'EBT': 'ebt', 'Corporate Tax': 'tax', 'Net Income': 'np', 'หน่วยขายไฟ': 'kwh'}
 COMPARE = {'sales': 'rev_sales', 'other': 'rev_other', 'ebitda': 'ebitda', 'dep': 'dep', 'int': 'int', 'ebt': 'ebt', 'np': 'np'}
 REQUIRED = ['Total Income', 'Cost of Goods Sold', 'Selling and Admin Exp.', 'EBITDA', 'EBT', 'Net Income', 'Corporate Tax']
 

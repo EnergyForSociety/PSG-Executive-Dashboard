@@ -292,3 +292,11 @@ button.card.kpi { text-align: left; font: inherit; color: inherit; cursor: point
 
 .fs-warn, .fs-t td.fs-warn { color: var(--warn); font-weight: 600; }
 .fs-pill.warn { background: var(--warnbg); color: var(--warn); }
+
+/* YTD งวดบัญชี: คอลัมน์แรกตรึงไว้เมื่อเลื่อนแนวนอน */
+.ytd-t th:first-child, .ytd-t td:first-child { position: sticky; left: 0; background: var(--card); z-index: 1; min-width: 220px; }
+.ytd-t .ytd-sub td:first-child { padding-left: 26px; color: var(--muted); }
+.ytd-t .ytd-sub td, .ytd-t .ytd-pct td { color: var(--muted); font-size: 13px; }
+.ytd-t td, .ytd-t th { white-space: nowrap; }
+.ytd-acc th:first-child, .ytd-acc td:first-child { min-width: 90px; }
+.ytd-acc td:nth-child(2) { white-space: nowrap; }
